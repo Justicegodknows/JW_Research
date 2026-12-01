@@ -1,0 +1,420 @@
+/*
+  Motion and feedback (ADR 0054, docs/design-system/02-foundations.md#motion).
+
+  Three durations and two curves, from the token file: fast (hover, focus),
+  base (enter, exit, a segment sliding), slow (a dialog, a drawer). Nothing
+  loops except the streaming caret and the running dot, which stop with the
+  thing they report, the 3D icon, which has its own Pause (D-516), and the partner band, which
+  stops with the same Pause and while a pointer or focus is on it (D-574). `prefers-reduced-motion` collapses everything to nothing.
+  A trace of ink over whatever surface is underneath is the one hover rule, so
+  it reads the same on the page, a card and the primary fill.
+*/
+:root {
+  --tint-light: rgba(21, 18, 15, 0.04);
+  --tint-firm: rgba(21, 18, 15, 0.075);
+}
+.dark,
+[data-theme="dark"] {
+  --tint-light: rgba(245, 243, 240, 0.06);
+  --tint-firm: rgba(245, 243, 240, 0.11);
+}
+
+@layer base {
+  a[href],
+  button:not(:disabled),
+  [role="button"],
+  [role="switch"],
+  [role="checkbox"],
+  label:has(input),
+  summary,
+  select {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--tint-firm) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--tint-firm);
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /* A control drawn under 26 px grows its hit area 8 px up and down and 4 px sideways without looking bigger. */
+  .hit-area {
+    position: relative;
+  }
+  .hit-area::after {
+    content: "";
+    position: absolute;
+    inset: -8px -4px;
+  }
+}
+
+/* ── Entrances ──────────────────────────────────────────────────── */
+@keyframes enter-dialog {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes enter-scrim {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes enter-popover {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes enter-notice {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes enter-content {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.enter-dialog {
+  animation: enter-dialog var(--duration-slow) var(--ease-out) both;
+}
+.enter-scrim {
+  animation: enter-scrim var(--duration-slow) var(--ease-out) both;
+}
+.enter-popover {
+  animation: enter-popover var(--duration-base) var(--ease-out) both;
+}
+.enter-notice {
+  animation: enter-notice var(--duration-base) var(--ease-out) both;
+}
+.enter-content {
+  animation: enter-content var(--duration-base) var(--ease-out) both;
+}
+
+/* The caret behind streaming text: a 2 px bar that blinks until the stream ends. */
+@keyframes typing-caret {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.typing-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--primary);
+  animation: typing-caret 900ms steps(2) infinite;
+}
+
+/* The running dot breathes — the one movement on a resting view. */
+@keyframes running-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.running-pulse {
+  animation: running-pulse 1.2s var(--ease-inout) infinite;
+}
+
+/* The primary action: a trace of light on hover, a millimetre of give on press. */
+.cta {
+  transition:
+    box-shadow var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.cta:hover {
+  box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.1);
+}
+.cta:active {
+  box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.1);
+  transform: translateY(1px);
+}
+
+/* Any resting control: a trace of ink on hover. */
+.tint:hover {
+  background-color: var(--tint-light);
+}
+.tint:active {
+  background-color: var(--tint-firm);
+}
+
+/*
+  Depth (04-patterns.md#depth, D-367): a card marked `data-tilt` leans towards
+  the mouse (lib/ui/tilt.ts writes the two angles) and lifts to the overlay
+  shadow while it does; it settles at the slow duration on the entering curve.
+*/
+[data-tilt] {
+  transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition:
+    transform var(--duration-slow) var(--ease-out),
+    box-shadow var(--duration-slow) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+[data-tilt][data-tilting] {
+  box-shadow: var(--shadow-overlay);
+  transition-duration: var(--duration-fast);
+}
+/*
+  The landing's 3D cards (D-472): `data-tilt="strong"` leans further, keeps its
+  children in 3D, and lifts each `data-depth` layer off the face so the card
+  reads as an object, not a panel. Flat again under reduced motion (below).
+*/
+[data-tilt="strong"] {
+  transform-style: preserve-3d;
+  transform: perspective(700px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+}
+[data-tilt="strong"] [data-depth] {
+  transform: translateZ(var(--depth, 24px));
+  transition: transform var(--duration-slow) var(--ease-out);
+}
+[data-tilt="strong"]:not([data-tilting]) [data-depth] {
+  transform: translateZ(0);
+}
+
+/*
+  The echo (04-patterns.md#the-echo, D-408): the Nigeria brand page's hero word.
+  Twelve outlined copies, each offset by `--echo-y`, fall into the word, hold,
+  spring back and drift right by 0.9em; the word fades out and back. One play of
+  `--duration-echo`; the keyframe stops are that sequence's own proportions
+  (1000 / 500 / 1250 / 300 / 1250 of 4300 ms).
+*/
+.echo-copy {
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--primary);
+  transform: translate(0.9em, var(--echo-y, 0));
+  animation: echo-copy var(--duration-echo) var(--ease-inout) 1 both;
+}
+.echo-main {
+  animation: echo-main var(--duration-echo) var(--ease-out) 1 both;
+}
+@keyframes echo-copy {
+  0% { transform: translate(0, var(--echo-y, 0)); }
+  23% { transform: translate(0, 0); }
+  35% { transform: translate(0, 0); }
+  64% { transform: translate(0, var(--echo-y, 0)); }
+  71% { transform: translate(0, var(--echo-y, 0)); }
+  100% { transform: translate(0.9em, var(--echo-y, 0)); }
+}
+@keyframes echo-main {
+  0% { opacity: 1; }
+  23% { opacity: 0; }
+  28% { opacity: 1; }
+  100% { opacity: 1; }
+}
+
+/*
+  The 3D icon (04-patterns.md#the-3d-icon, D-516): the founder's Spline app
+  icons in the verdigris ramp. A disc (face + five rim layers behind it) and
+  the glyph stacked six layers deep off the face, so turning it shows real
+  thickness. It swings ±26° over `--duration-icon-turn` and floats at half
+  that; each icon starts at its own phase (`--icon3d-delay`). Still at a rest
+  angle under reduced motion or `html[data-motion="paused"]` (MotionToggle).
+*/
+.icon3d {
+  --icon3d-size: 3rem;
+  position: relative;
+  display: inline-block;
+  width: var(--icon3d-size);
+  height: calc(var(--icon3d-size) + 0.5rem);
+  perspective: 420px;
+}
+.icon3d-lg {
+  --icon3d-size: 3.5rem;
+}
+.icon3d-float,
+.icon3d-body {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--icon3d-size);
+  transform-style: preserve-3d;
+}
+.icon3d-float {
+  animation: icon3d-float calc(var(--duration-icon-turn) / 2) var(--ease-inout) var(--icon3d-delay, 0s) infinite alternate;
+}
+.icon3d-body {
+  transform: rotateX(12deg) rotateY(-26deg);
+  animation: icon3d-turn var(--duration-icon-turn) var(--ease-inout) var(--icon3d-delay, 0s) infinite alternate;
+}
+.icon3d-face,
+.icon3d-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+}
+.icon3d-face {
+  background:
+    radial-gradient(circle at 32% 24%, color-mix(in srgb, var(--brand-100) 85%, transparent) 0, transparent 38%),
+    radial-gradient(circle at 50% 40%, var(--brand-400), var(--brand-600) 72%, var(--brand-700));
+  box-shadow: inset 0 -3px 6px color-mix(in srgb, var(--brand-900) 45%, transparent), inset 0 2px 3px color-mix(in srgb, var(--brand-50) 50%, transparent);
+}
+.icon3d-rim {
+  background: var(--brand-800);
+  transform: translateZ(var(--z));
+}
+.icon3d-glyph {
+  position: absolute;
+  inset: 24%;
+  width: 52%;
+  height: 52%;
+  color: var(--brand-900);
+  transform: translateZ(var(--z));
+}
+.icon3d-glyph-top {
+  color: var(--brand-50);
+  filter: drop-shadow(0 1px 0 color-mix(in srgb, var(--brand-900) 30%, transparent));
+}
+.icon3d-shadow {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 0;
+  height: 0.35rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--brand-900) 35%, transparent);
+  filter: blur(3px);
+  animation: icon3d-shadow calc(var(--duration-icon-turn) / 2) var(--ease-inout) var(--icon3d-delay, 0s) infinite alternate;
+}
+@keyframes icon3d-turn {
+  from { transform: rotateX(12deg) rotateY(-26deg); }
+  to { transform: rotateX(6deg) rotateY(26deg); }
+}
+@keyframes icon3d-float {
+  from { transform: translateY(0); }
+  to { transform: translateY(-5px); }
+}
+@keyframes icon3d-shadow {
+  from { transform: scaleX(1); opacity: 1; }
+  to { transform: scaleX(0.82); opacity: 0.6; }
+}
+html[data-motion="paused"] .icon3d-float,
+html[data-motion="paused"] .icon3d-body,
+html[data-motion="paused"] .icon3d-shadow {
+  animation-play-state: paused;
+}
+
+/*
+  The partner band — 04-patterns.md#the-partner-band (D-574). The list is
+  drawn twice in one track and the track slides by half its width over
+  `--duration-partner-loop`, so the second copy takes the first's place and
+  the loop has no seam. It stops under the page's Pause motion, while a
+  pointer is over it or focus is in it (WCAG 2.2.2), and under reduced motion
+  the copy is dropped and the logos wrap, still.
+*/
+@keyframes partner-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.partner-band {
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+.partner-track {
+  display: flex;
+  width: max-content;
+  animation: partner-scroll var(--duration-partner-loop) linear infinite;
+}
+.partner-list {
+  display: flex;
+  flex-shrink: 0;
+  gap: 1rem;
+  padding-right: 1rem;
+}
+.partner-band:hover .partner-track,
+.partner-band:focus-within .partner-track,
+html[data-motion="paused"] .partner-track {
+  animation-play-state: paused;
+}
+
+/*
+  The model picker's row rolls down and back up: the height is the grid track's,
+  so it follows whatever the list holds. A choice is made, not a loop.
+*/
+.picker-roll {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--duration-base) var(--ease-out);
+}
+.picker-roll[data-rolled="true"] {
+  grid-template-rows: 1fr;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker-roll {
+    transition: none;
+  }
+  .enter-dialog,
+  .enter-scrim,
+  .enter-popover,
+  .enter-notice,
+  .enter-content,
+  .typing-caret,
+  .running-pulse,
+  .echo-copy,
+  .echo-main,
+  .icon3d-float,
+  .icon3d-body,
+  .icon3d-shadow,
+  .partner-track {
+    animation: none;
+  }
+  .partner-band {
+    mask-image: none;
+  }
+  .partner-track {
+    width: auto;
+  }
+  .partner-list {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-inline: 1rem;
+  }
+  .partner-copy {
+    display: none;
+  }
+  .cta:active,
+  [data-tilt],
+  [data-tilt] [data-depth] {
+    transform: none;
+  }
+}

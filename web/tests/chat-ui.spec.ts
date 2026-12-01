@@ -65,7 +65,7 @@ test.describe('JW Research Chat UI', () => {
 
   test('should show header with branding', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('text=JW Research')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What would you like to study today?' })).toBeVisible();
     await expect(page.locator('text=Grounded answers from JW Library')).toBeVisible();
   });
 
@@ -73,6 +73,6 @@ test.describe('JW Research Chat UI', () => {
     await page.goto('/');
     const textarea = page.locator('textarea');
     const placeholder = await textarea.getAttribute('placeholder');
-    expect(placeholder).toContain('Ask anything about JW Library');
+    expect(placeholder).toContain('Ask anything about the publications');
   });
 });

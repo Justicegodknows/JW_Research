@@ -84,6 +84,10 @@ There are three writers into the same Qdrant collection, distinguished by payloa
 
 All talk to Qdrant over plain REST (no client library) and create the collection lazily with the dimension of the first embedding returned, so the embedding model and width must be the same across indexer and web (`EMBED_MODEL`, `EMBED_DIMENSIONS`). Live-ingest point ids are UUIDv5s of `url#chunk` (`livePointId`).
 
+### Chat UI (ported from vlincta-AI)
+
+The chat screen copies vlincta-AI's chat interface (`~/Documents/vlincta-AI/apps/web`). Tailwind 4 with no config file: tokens live in `web/styles/tokens.generated.css` and `web/app/globals.css` (`@theme`), plus `app/motion.css` and `app/portal.css`, all copied from Vlincta. Class-string constants are in `web/lib/ui/tokens.ts`; use them (`CONTENT_COL`, `META_TEXT`, `FOCUS_RING`, …) rather than new values. Components are under `web/components/portal/` (shell: `sidebar`, `command-bar`, `sources-panel`; chat: `thread`, `message`, `markdown`, `citation`, `composer`). `cn` in `web/lib/utils.ts` registers every custom text size with tailwind-merge; a size missing there is dropped next to a text colour. Light/dark/system is `web/lib/theme.ts`, painted before hydration by the inline script in `app/layout.tsx`.
+
 ### Indexer idempotency
 
 Change detection is per raw *file path*, not per chunk hash: `indexer/data/indexer_state.json` is a list of already-processed file paths. To re-index a page, remove its path from the state file (or delete the state file). Chunk IDs are deterministic (`stable_id(url, paragraph_end, text[:200])`), so re-upserts overwrite rather than duplicate. Chunking is character-based (default 1200 chars, 150 overlap) and never splits a paragraph.
