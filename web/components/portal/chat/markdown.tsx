@@ -5,6 +5,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArrowUpRight } from "lucide-react";
 
+import { dropBracketedUrls } from "@/lib/markdown-text";
 import { cn } from "@/lib/utils";
 
 import { Citation, type Source } from "./citation";
@@ -73,6 +74,7 @@ const SourcesContext = React.createContext<Map<number, Source>>(new Map());
 
 /** `[n]` → `[n](#jw-cite-n)` for each n that names a source; links stay links. */
 export function linkCitations(text: string, sources: Map<number, Source>): string {
+  text = dropBracketedUrls(text);
   if (sources.size === 0) return text;
   return text.replace(/\[(\d+)\](?![(\[])/g, (whole, n: string) =>
     sources.has(Number(n)) ? `[${n}](${CITE_PREFIX}${n})` : whole,

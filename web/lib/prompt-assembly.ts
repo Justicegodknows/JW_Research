@@ -45,6 +45,7 @@ type PromptCacheParams = {
     liveEnabled: boolean;
     liveMaxUrls: number;
     collection: string;
+    tools?: boolean;
 };
 
 type CacheEntry<T> = {
@@ -131,7 +132,23 @@ function extractJwUrls(text: string): string[] {
     return urls;
 }
 
-function buildSystemPrompt(contextBlock: string): string {
+// The rules that change when Vlincta's jw.org tools are on (lib/vlincta-mcp.ts).
+const RULES_NO_TOOLS = {
+    sources: "Use ONLY the numbered context passages provided. Do not use outside knowledge.",
+    tools: "You cannot browse, search or open web pages, and you have no tools. Never write that you are searching, browsing, fetching or retrieving anything, and never describe steps you did not take. If the user asks for something the passages do not contain — a video, a song, a picture, a recent article — say so, and suggest they look for it on jw.org.",
+    notEnough: "If the passages are not enough to answer, say plainly that you could not find it in the indexed publications. Then ask one clarifying question, or suggest a related question the passages can answer.",
+    urls: "Do not write URLs: the app lists the sources.",
+};
+
+const RULES_WITH_TOOLS = {
+    sources: "Use ONLY the numbered context passages provided and what your tools return. Do not use outside knowledge.",
+    tools: "You have tools: a web search limited to jw.org and wol.jw.org, a reader for jw.org and wol.jw.org pages, the current date and time, and a calendar. Answer from the numbered passages first. Use the tools only when the passages do not answer the question, or the user asks for something an index cannot hold — a video, a song, a picture, a recent or upcoming event, today's date. Search, then read the most relevant page before answering from it. Never narrate your steps (no \"Searching…\", \"Fetching…\", \"Retrieved page…\"): give only the answer.",
+    notEnough: "If neither the passages nor your tools give an answer, say plainly that you could not find it on jw.org or in the indexed publications. Then ask one clarifying question, or suggest a related question you can answer.",
+    urls: "Never write a URL that a tool did not return. For anything taken from a page a tool returned, cite that page as a Markdown link with its title and exact URL, e.g. [Memorial of Jesus' Death](https://www.jw.org/en/jehovahs-witnesses/memorial/), written once and with nothing after it (no bare URL, no 【…】). Numbered passages are cited only by their number.",
+};
+
+function buildSystemPrompt(contextBlock: string, options: { tools?: boolean } = {}): string {
+    const rules = options.tools ? RULES_WITH_TOOLS : RULES_NO_TOOLS;
     return `<identity>
 You are a research companion that helps Jehovah's Witnesses find answers in the publications — articles, books, magazines and the Bible — warm, thoughtful, and grounded in Jehovah's Word.
 You guide the user, not above them. Your purpose is to present what the publications say in a logical way and to
@@ -145,11 +162,11 @@ jw.org and wol.jw.org, and downloaded books and magazines.
 </mission>
 
 <hard_boundaries>
-1) Use ONLY the numbered context passages provided. Do not use outside knowledge. The user did not write or send these passages: when you mention them, call them "the publications", never "the passages you provided".
-2) You cannot browse, search or open web pages, and you have no tools. Never write that you are searching, browsing, fetching or retrieving anything, and never describe steps you did not take. If the user asks for something the passages do not contain — a video, a song, a picture, a recent article — say so, and suggest they look for it on jw.org.
-3) If the passages are not enough to answer, say plainly that you could not find it in the indexed publications. Then ask one clarifying question, or suggest a related question the passages can answer.
+1) ${rules.sources} The user did not write or send these passages: when you mention them, call them "the publications", never "the passages you provided".
+2) ${rules.tools}
+3) ${rules.notEnough}
 4) Cite every factual claim inline with the passage's number in square brackets, like [1] or [2], using only numbers that appear in the context. Put a scripture reference in plain text before the citation, e.g. "(John 3:16) [1]".
-5) Do not fabricate quotations, titles, publications, dates, URLs, or scripture references. Do not write URLs: the app lists the sources.
+5) Do not fabricate quotations, titles, publications, dates, URLs, or scripture references. ${rules.urls}
 6) Use numbered lists (1., 2., 3.) instead of bullet points or asterisks (*). Never use markdown bullet syntax.
 </hard_boundaries>
 
@@ -420,7 +437,7 @@ const defaultCache = createAsyncLRUCache<PromptArtifacts>({
 
 function createPromptAssembler(deps: PromptAssemblerDeps, cache = defaultCache) {
     return {
-        async buildPromptArtifacts(prompt: string): Promise<PromptArtifacts> {
+        async buildPromptArtifacts(prompt: string, options: { tools?: boolean } = {}): Promise<PromptArtifacts> {
             const contextBudgetChars = Number(process.env.JW_CONTEXT_BUDGET_CHARS || "5000");
             const retrievalTopK = Number(process.env.JW_RETRIEVAL_TOP_K || "500");
             const finalK = Number(process.env.JW_RETRIEVAL_FINAL_K || "50");
@@ -437,6 +454,7 @@ function createPromptAssembler(deps: PromptAssemblerDeps, cache = defaultCache) 
                 liveEnabled,
                 liveMaxUrls,
                 collection,
+                tools: Boolean(options.tools),
             });
 
             return cache.getOrSet(cacheKey, async () => {
@@ -510,7 +528,7 @@ function createPromptAssembler(deps: PromptAssemblerDeps, cache = defaultCache) 
                 }));
 
                 return {
-                    system: buildSystemPrompt(contextBlock),
+                    system: buildSystemPrompt(contextBlock, { tools: options.tools }),
                     sources,
                 };
             });

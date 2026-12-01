@@ -210,3 +210,12 @@ describe("live ingest point ids", () => {
     expect(livePointId("u", 7).replace(/-/g, "")).toBe(bytes.toString("hex"));
   });
 });
+
+describe("markdown links", () => {
+  it("drops a 【url】 repeated after a link", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { dropBracketedUrls } = require("../markdown-text");
+    const out = dropBracketedUrls("Watch it: [Video](https://www.jw.org/x)【https://www.jw.org/x】.");
+    expect(out).toBe("Watch it: [Video](https://www.jw.org/x).");
+  });
+});

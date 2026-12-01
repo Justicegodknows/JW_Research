@@ -74,3 +74,18 @@ describe("system prompt", () => {
         expect(prompt.trimEnd().endsWith("<context>\n[1] Example passage\n</context>")).toBe(true);
     });
 });
+
+describe("system prompt with Vlincta's tools", () => {
+    const prompt = buildSystemPrompt("[1] Example passage", { tools: true });
+
+    it("describes the jw.org tools and still forbids narrating them", () => {
+        expect(prompt).toContain("You have tools: a web search limited to jw.org and wol.jw.org");
+        expect(prompt).not.toContain("You cannot browse");
+        expect(prompt).toContain("Never narrate your steps");
+    });
+
+    it("cites tool pages as links and allows no other URLs", () => {
+        expect(prompt).toContain("Never write a URL that a tool did not return.");
+        expect(prompt).toContain("](https://www.jw.org/en/jehovahs-witnesses/memorial/)");
+    });
+});
