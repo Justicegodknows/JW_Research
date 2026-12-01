@@ -182,6 +182,9 @@ Remaining:
   project's files, so they do not apply to this index (owner's call whether
   to pursue). Turn on D9 password protection before enabling on the public
   site.
+- 5.0c **Ask about a document, 2026-12-01:** attach a PDF, EPUB, Word or text
+  file (≤ 4 MB) in the composer; its text (or the passages relevant to each
+  question) goes with every question in that chat; not stored server-side.
 - 5.1 Book chunks feed the context but are not shown as sources; decide
   whether to list them (title + file) in the sources panel.
 - 5.2 Citations show URL but not paragraph number although `paragraph_end` is

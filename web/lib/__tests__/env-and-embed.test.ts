@@ -203,6 +203,18 @@ describe("embedding retries", () => {
     expect(n).toBe(2);
   });
 
+  it("tries once more after a dropped connection", async () => {
+    setEmbedEnv();
+    let n = 0;
+    global.fetch = jest.fn(async () => {
+      n += 1;
+      if (n === 1) throw new TypeError("fetch failed");
+      return Response.json({ data: [{ index: 0, embedding: [3] }] });
+    }) as typeof fetch;
+    await expect(embedQuery("hello")).resolves.toEqual([3]);
+    expect(n).toBe(2);
+  });
+
   it("does not retry a refusal such as 401", async () => {
     setEmbedEnv();
     let n = 0;

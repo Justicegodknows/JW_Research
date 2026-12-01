@@ -20,6 +20,8 @@ export type SavedMessage = {
   role: "user" | "assistant";
   content: string;
   createdAt?: string;
+  /** Names of documents sent with this question (their text is not kept). */
+  attachments?: string[];
 };
 
 export type SavedChat = {

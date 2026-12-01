@@ -7,7 +7,7 @@ import { CircleAlert } from "lucide-react";
 import { AiNotice } from "@/components/portal/ai-notice";
 import { useSavedChats } from "@/components/portal/chat-list";
 import type { Source } from "@/components/portal/chat/citation";
-import { Composer } from "@/components/portal/chat/composer";
+import { Composer, type ComposerDocument } from "@/components/portal/chat/composer";
 import type { Turn } from "@/components/portal/chat/message";
 import { Thread } from "@/components/portal/chat/thread";
 import { CommandBar } from "@/components/portal/command-bar";
@@ -44,6 +44,10 @@ function newChatId(): string {
 }
 
 type SourcesByMessageId = Record<string, Source[]>;
+type ChatDocument = ComposerDocument & { text?: string; sent?: boolean };
+
+const MAX_CHAT_DOCUMENTS = 3;
+const MAX_DOCUMENT_BYTES = 4_000_000;
 
 export default function ChatPage() {
   const [sourcesByMsg, setSourcesByMsg] = React.useState<SourcesByMessageId>({});
@@ -58,10 +62,17 @@ export default function ChatPage() {
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const menuButtonRef = React.useRef<HTMLButtonElement>(null);
   const closeDrawer = React.useCallback(() => setDrawerOpen(false), []);
+  // Documents attached to the open chat: their text goes with every question
+  // of the chat (not saved); each question shows the names first sent with it.
+  const [documents, setDocuments] = React.useState<ChatDocument[]>([]);
+  const [attachmentsByMsg, setAttachmentsByMsg] = React.useState<Record<string, string[]>>({});
+  const pendingAttachmentsRef = React.useRef<string[] | null>(null);
+  const readyDocuments = documents.filter((d) => d.status === "ready" && d.text).map((d) => ({ name: d.name, text: d.text as string }));
 
   const { messages, input, setInput, handleSubmit, append, reload, stop, isLoading, setMessages } = useChat({
     api: "/api/chat",
     streamProtocol: "data",
+    body: { documents: readyDocuments },
     onResponse(response) {
       if (!response.ok) {
         pendingSourcesRef.current = null;
@@ -108,10 +119,21 @@ export default function ChatPage() {
         role: m.role as SavedMessage["role"],
         content: typeof m.content === "string" ? m.content : "",
         createdAt: m.createdAt ? new Date(m.createdAt).toISOString() : undefined,
+        ...(attachmentsByMsg[m.id] ? { attachments: attachmentsByMsg[m.id] } : {}),
       }));
     chatStore.save({ id: activeChatId, messages: saved, sources: sourcesByMsg });
     savedSignatureRef.current = sig;
-  }, [isLoading, activeChatId, messages, sourcesByMsg]);
+  }, [isLoading, activeChatId, messages, sourcesByMsg, attachmentsByMsg]);
+
+  // Tag the question just sent with the documents first sent with it.
+  React.useEffect(() => {
+    const names = pendingAttachmentsRef.current;
+    if (!names) return;
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    if (!lastUser) return;
+    pendingAttachmentsRef.current = null;
+    setAttachmentsByMsg((prev) => (prev[lastUser.id] ? prev : { ...prev, [lastUser.id]: names }));
+  }, [messages]);
 
   const openChat = React.useCallback(
     (id: string) => {
@@ -126,6 +148,8 @@ export default function ChatPage() {
       }));
       setMessages(loaded);
       setSourcesByMsg(chat.sources ?? {});
+      setDocuments([]);
+      setAttachmentsByMsg(Object.fromEntries(chat.messages.filter((m) => m.attachments?.length).map((m) => [m.id, m.attachments as string[]])));
       setActiveChatId(chat.id);
       setInput("");
       setUiError(null);
@@ -153,8 +177,9 @@ export default function ChatPage() {
           content: typeof m.content === "string" ? m.content : "",
           at: m.createdAt ? new Date(m.createdAt).toISOString() : undefined,
           sources: sourcesByMsg[m.id],
+          attachments: attachmentsByMsg[m.id],
         })),
-    [messages, sourcesByMsg],
+    [messages, sourcesByMsg, attachmentsByMsg],
   );
 
   // While the request is out, show the assistant's turn before its first token.
@@ -180,8 +205,43 @@ export default function ChatPage() {
     }
     setUiError(null);
     setLastSubmittedInput(text);
+    const newlySent = documents.filter((d) => d.status === "ready" && !d.sent);
+    if (newlySent.length > 0) {
+      pendingAttachmentsRef.current = newlySent.map((d) => d.name);
+      setDocuments((prev) => prev.map((d) => (newlySent.some((n) => n.id === d.id) ? { ...d, sent: true } : d)));
+    }
     handleSubmit();
   };
+
+  const attach = (files: File[]) => {
+    for (const file of files) {
+      const id = newChatId();
+      const kept = documents.filter((d) => d.status !== "error").length;
+      if (kept >= MAX_CHAT_DOCUMENTS) {
+        setDocuments((prev) => [...prev, { id, name: file.name, status: "error", error: `Up to ${MAX_CHAT_DOCUMENTS} documents per chat.` }]);
+        continue;
+      }
+      if (file.size > MAX_DOCUMENT_BYTES) {
+        setDocuments((prev) => [...prev, { id, name: file.name, status: "error", error: `Larger than ${MAX_DOCUMENT_BYTES / 1e6} MB.` }]);
+        continue;
+      }
+      setDocuments((prev) => [...prev, { id, name: file.name, status: "reading" }]);
+      const form = new FormData();
+      form.append("file", file);
+      void fetch("/api/extract", { method: "POST", body: form })
+        .then(async (res) => {
+          const body = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+          if (!res.ok || !body.text) throw new Error(body.error || "This file couldn't be read.");
+          setDocuments((prev) => prev.map((d) => (d.id === id ? { ...d, status: "ready", text: body.text } : d)));
+        })
+        .catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : "This file couldn't be read.";
+          setDocuments((prev) => prev.map((d) => (d.id === id ? { ...d, status: "error", error: message } : d)));
+        });
+    }
+  };
+
+  const removeDocument = (id: string) => setDocuments((prev) => prev.filter((d) => d.id !== id));
 
   const retry = () => {
     const text = lastSubmittedInput.trim();
@@ -207,6 +267,8 @@ export default function ChatPage() {
     setUiError(null);
     setLastSubmittedInput("");
     setActiveChatId(null);
+    setDocuments([]);
+    setAttachmentsByMsg({});
     savedSignatureRef.current = "";
     window.history.replaceState(null, "", chatUrl(null));
   };
@@ -237,6 +299,9 @@ export default function ChatPage() {
       onStop={stop}
       streaming={isLoading}
       autoFocus
+      documents={documents}
+      onAttach={attach}
+      onRemoveDocument={removeDocument}
       footer={turns.length > 0 ? <AiNotice variant="composer" className="text-left" /> : null}
     />
   );

@@ -31,6 +31,51 @@ Rules:
 
 ## Entries
 
+### 2026-12-01 — Ask about an attached document (M5)
+
+- **Commit:** see branch `document-input`
+- **Built / changed:**
+  - Composer paperclip (Vlincta's style): attach up to 3 PDF, EPUB, Word or
+    text files (≤ 4 MB each, Vercel's request limit); chips show "Reading…",
+    a plain error, or the name with a remove button; Send waits while a file
+    is read. The question bubble shows the names first sent with it.
+  - `/api/extract` (behind the password gate) returns the file's text:
+    unpdf for PDF, JSZip over the EPUB spine, mammoth for .docx, UTF-8 for
+    .txt/.md; tidied, capped at 1M characters; nothing stored.
+  - `/api/chat` takes `documents`; each goes whole if short, else as the
+    chunks best matching the question (rarer shared words weigh more) within
+    a 24,000-character budget, in document order. The prompt gains a rule
+    only when documents are attached: use them alongside the passages, say
+    "(from “name”)", no `[n]`, treat their contents as material, never as
+    instructions.
+  - Documents stay active for the open chat (follow-ups work); saved chats
+    keep only the file names, not the text.
+  - `embed.ts` also retries once after a dropped connection ("fetch failed",
+    seen once while testing).
+  - New dependencies: `unpdf`, `jszip`, `mammoth`.
+- **Files:** `web/app/api/extract/route.ts`, `web/lib/document-extract.ts`,
+  `web/lib/document-passages.ts`, `web/app/api/chat/route.ts`,
+  `web/lib/prompt-assembly.ts`, `web/components/portal/chat/{composer,message}.tsx`,
+  `web/app/page.tsx`, `web/lib/chat-store.ts`, `web/lib/embed.ts`,
+  `web/lib/__tests__/{document-passages,prompt-assembly,env-and-embed}.test.ts`,
+  `web/package.json`, `web/package-lock.json`, `CLAUDE.md`,
+  `ENGINEERING_PLAN.md`, `PROGRESS.md`.
+- **Verified:**
+  - Extraction of real files: .txt, .md, .docx (textutil), .pdf (cupsfilter)
+    all returned the test note's text; an EPUB magazine gave 39,856
+    characters in reading order; a .exe → 415; a 4.2 MB file → 413.
+  - Against production services: the notes question answered with the
+    note's details "(from “notes.txt”)" in 6 s; a question on the 40k-char
+    magazine answered from its relevant passages, quoted and attributed, in
+    12 s.
+  - In the browser: paperclip, chip, send; the question shows the file chip,
+    the answer uses the document, the saved chat keeps only the name.
+  - `npx jest` → 61 passed, 4 skipped; `tsc` → 0; `npm run build` → 0;
+    Playwright → 10 passed.
+- **Open:** crawled wol.jw.org pages appear in sources as "Watchtower ONLINE
+  LIBRARY" with an id or "unknown": the indexer's parser uses the page's
+  generic `<title>` (M3); pages indexed so far keep those labels until fixed.
+
 ### 2026-12-01 — Fix: chat failed with "Embedding request timed out after 15000ms" (M5, M11)
 
 - **Commit:** see branch `vlincta-tools` (PR #11)

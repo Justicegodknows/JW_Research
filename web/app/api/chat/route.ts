@@ -6,6 +6,7 @@ import {
 } from "ai";
 import { buildPromptArtifacts, type ChatMessage } from "@/lib/prompt-assembly";
 import { accessCookieFrom, hasAccess } from "@/lib/access";
+import { DOCUMENT_BUDGET_CHARS, selectPassages } from "@/lib/document-passages";
 import { vlinctaTools } from "@/lib/vlincta-mcp";
 import {
   booleanSetting,
@@ -107,6 +108,35 @@ function buildFallbackModel(
   });
 }
 
+type AttachedDocument = { name: string; text: string };
+
+const MAX_DOCUMENTS = 3;
+const MAX_DOCUMENT_TEXT = 1_000_000;
+
+/** Documents the browser sent with the question (components/portal/chat/composer.tsx). */
+function attachedDocuments(raw: unknown): AttachedDocument[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((d): d is AttachedDocument => Boolean(d) && typeof d.name === "string" && typeof d.text === "string" && d.text.trim().length > 0)
+    .slice(0, MAX_DOCUMENTS)
+    .map((d) => ({ name: d.name.slice(0, 200), text: d.text.slice(0, MAX_DOCUMENT_TEXT) }));
+}
+
+function escapeAttr(value: string): string {
+  return value.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c] ?? c);
+}
+
+/** The attached documents, or their parts relevant to the question, for the system prompt. */
+function documentsBlock(documents: AttachedDocument[], question: string): string {
+  const budget = Math.floor(DOCUMENT_BUDGET_CHARS / documents.length);
+  const parts = documents.map((d) => {
+    const { text, whole } = selectPassages(d.text, question, budget);
+    const kind = whole ? "whole" : "excerpts relevant to the question";
+    return `<document name="${escapeAttr(d.name)}" content="${kind}">\n${text.replace(/<\/?(attached_documents|document)\b[^>]*>/gi, "")}\n</document>`;
+  });
+  return `\n\n<attached_documents>\n${parts.join("\n\n")}\n</attached_documents>`;
+}
+
 export async function POST(req: Request) {
   // The proxy gate covers this route; checked here too, as Next's guide
   // advises not to rely on the proxy alone (lib/access.ts, D9).
@@ -114,7 +144,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "Sign in to use JW Research." }, { status: 401, headers: { Allow: ALLOWED_METHODS } });
   }
   try {
-    const body = (await req.json()) as { messages: ChatMessage[] };
+    const body = (await req.json()) as { messages: ChatMessage[]; documents?: unknown };
     const messages = body.messages || [];
 
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
@@ -130,6 +160,8 @@ export async function POST(req: Request) {
       () => preStreamAbort.abort(),
       preStreamTimeoutMs,
     );
+    const documents = attachedDocuments(body.documents);
+
     // Vlincta's jw.org tools through its MCP server, when JW_TOOLS_ENABLED is
     // on and /mcp answers (lib/vlincta-mcp.ts); otherwise none.
     const tools = await vlinctaTools();
@@ -138,10 +170,12 @@ export async function POST(req: Request) {
     let system: string;
     let sources: Awaited<ReturnType<typeof buildPromptArtifacts>>["sources"];
     try {
-      ({ system, sources } = await buildPromptArtifacts(lastUser.content, { tools: hasTools }));
+      ({ system, sources } = await buildPromptArtifacts(lastUser.content, { tools: hasTools, documents: documents.length > 0 }));
     } finally {
       clearTimeout(preStreamTimer);
     }
+
+    if (documents.length > 0) system += documentsBlock(documents, lastUser.content);
 
     // Stream the answer from the OpenAI-compatible LLM endpoint (Vlincta's
     // gateway in production).

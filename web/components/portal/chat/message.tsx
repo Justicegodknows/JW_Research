@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, FileText } from "lucide-react";
 
 import { BrandMark } from "@/components/portal/ui/brand-mark";
 import { cn } from "@/lib/utils";
@@ -28,6 +28,8 @@ export type Turn = {
   content: string;
   at?: string;
   sources?: Source[];
+  /** Names of documents first sent with this question. */
+  attachments?: string[];
 };
 
 const LONG_MESSAGE_CHARS = 600;
@@ -90,6 +92,18 @@ function UserTurn({ turn }: { turn: Turn }) {
   return (
     <div className={cn(wrapper, "flex flex-col items-end")}>
       <span className="sr-only">You said:</span>
+      {turn.attachments && turn.attachments.length > 0 ? (
+        <div className="mb-2 flex max-w-[85%] flex-wrap justify-end gap-1.5 md:max-w-[75%]" aria-label="Attached documents">
+          {turn.attachments.map((name, i) => (
+            <span key={`${name}-${i}`} className="inline-flex h-11 max-w-[220px] items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-meta text-foreground sm:h-control">
+              <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="truncate" title={name}>
+                {name}
+              </span>
+            </span>
+          ))}
+        </div>
+      ) : null}
       <div className="max-w-[85%] whitespace-pre-wrap [word-break:break-word] rounded-2xl bg-muted px-3.5 py-2 text-body text-foreground md:max-w-[75%]">
         {isLong && !expanded ? `${turn.content.slice(0, LONG_MESSAGE_CHARS)}…` : turn.content}
         {isLong ? (
