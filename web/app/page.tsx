@@ -5,15 +5,18 @@ import { useChat } from "@ai-sdk/react";
 import { CircleAlert } from "lucide-react";
 
 import { AiNotice } from "@/components/portal/ai-notice";
+import { useSavedChats } from "@/components/portal/chat-list";
 import type { Source } from "@/components/portal/chat/citation";
 import { Composer } from "@/components/portal/chat/composer";
 import type { Turn } from "@/components/portal/chat/message";
 import { Thread } from "@/components/portal/chat/thread";
 import { CommandBar } from "@/components/portal/command-bar";
+import { Drawer } from "@/components/portal/drawer";
 import { Sidebar } from "@/components/portal/sidebar";
 import { SourcesPanel } from "@/components/portal/sources-panel";
 import { Starters } from "@/components/portal/starters";
 import { BrandMark } from "@/components/portal/ui/brand-mark";
+import { chatStore, type SavedMessage } from "@/lib/chat-store";
 import { cn } from "@/lib/utils";
 import { CONTENT_COL, FOCUS_RING, HEADLINE } from "@/lib/ui/tokens";
 
@@ -24,7 +27,20 @@ import { CONTENT_COL, FOCUS_RING, HEADLINE } from "@/lib/ui/tokens";
  * A new chat is the greeting, the composer and starter cards, centred.
  * The streaming logic is JW_Research's own: `/api/chat` through the AI SDK,
  * with each answer's sources read from the `x-jw-sources` header.
+ *
+ * Chats are saved in this browser (`lib/chat-store.ts`) and listed in the
+ * side bar. A new chat gets an id when its first question is sent; it is
+ * saved whenever its messages or sources change, but not merely by opening
+ * it. The open chat's id is in the address (`?chat=`), so a reload reopens it.
  */
+
+function chatUrl(id: string | null): string {
+  return id ? `?chat=${encodeURIComponent(id)}` : window.location.pathname;
+}
+
+function newChatId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 type SourcesByMessageId = Record<string, Source[]>;
 
@@ -33,6 +49,14 @@ export default function ChatPage() {
   const [uiError, setUiError] = React.useState<string | null>(null);
   const [lastSubmittedInput, setLastSubmittedInput] = React.useState("");
   const pendingSourcesRef = React.useRef<Source[] | null>(null);
+  const [activeChatId, setActiveChatId] = React.useState<string | null>(null);
+  // What was last saved (or loaded) for the open chat, so opening a chat
+  // does not save it again and move it to the top of the list.
+  const savedSignatureRef = React.useRef<string>("");
+  const savedChats = useSavedChats();
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const menuButtonRef = React.useRef<HTMLButtonElement>(null);
+  const closeDrawer = React.useCallback(() => setDrawerOpen(false), []);
 
   const { messages, input, setInput, handleSubmit, append, reload, stop, isLoading, setMessages } = useChat({
     api: "/api/chat",
@@ -67,6 +91,56 @@ export default function ChatPage() {
     },
   });
 
+  const signature = (id: string | null, list: typeof messages, sources: SourcesByMessageId) =>
+    `${id}|${list.length}|${list[list.length - 1]?.id ?? ""}|${list[list.length - 1]?.content.length ?? 0}|${Object.keys(sources).length}`;
+
+  // Save the open chat once its answer has finished (or failed).
+  React.useEffect(() => {
+    if (isLoading || !activeChatId || messages.length === 0) return;
+    const sig = signature(activeChatId, messages, sourcesByMsg);
+    if (sig === savedSignatureRef.current) return;
+    const saved: SavedMessage[] = messages
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => ({
+        id: m.id,
+        role: m.role as SavedMessage["role"],
+        content: typeof m.content === "string" ? m.content : "",
+        createdAt: m.createdAt ? new Date(m.createdAt).toISOString() : undefined,
+      }));
+    chatStore.save({ id: activeChatId, messages: saved, sources: sourcesByMsg });
+    savedSignatureRef.current = sig;
+  }, [isLoading, activeChatId, messages, sourcesByMsg]);
+
+  const openChat = React.useCallback(
+    (id: string) => {
+      const chat = chatStore.get(id);
+      if (!chat) return;
+      stop();
+      const loaded = chat.messages.map((m) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        createdAt: m.createdAt ? new Date(m.createdAt) : undefined,
+      }));
+      setMessages(loaded);
+      setSourcesByMsg(chat.sources ?? {});
+      setActiveChatId(chat.id);
+      setInput("");
+      setUiError(null);
+      setLastSubmittedInput("");
+      savedSignatureRef.current = signature(chat.id, loaded as typeof messages, chat.sources ?? {});
+      window.history.replaceState(null, "", chatUrl(chat.id));
+    },
+    [setInput, setMessages, stop],
+  );
+
+  // Reopen the chat named in the address, once, after the first render.
+  React.useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("chat");
+    if (id) openChat(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const turns: Turn[] = React.useMemo(
     () =>
       messages
@@ -97,6 +171,11 @@ export default function ChatPage() {
   const send = () => {
     const text = input.trim();
     if (!text || isLoading) return;
+    if (!activeChatId) {
+      const id = newChatId();
+      setActiveChatId(id);
+      window.history.replaceState(null, "", chatUrl(id));
+    }
     setUiError(null);
     setLastSubmittedInput(text);
     handleSubmit();
@@ -124,7 +203,17 @@ export default function ChatPage() {
     setSourcesByMsg({});
     setInput("");
     setUiError(null);
+    setLastSubmittedInput("");
+    setActiveChatId(null);
+    savedSignatureRef.current = "";
+    window.history.replaceState(null, "", chatUrl(null));
   };
+
+  const onDeletedChat = (id: string) => {
+    if (id === activeChatId) newChat();
+  };
+
+  const activeTitle = activeChatId ? savedChats.find((c) => c.id === activeChatId)?.title : undefined;
 
   const errorCard = uiError ? (
     <div role="alert" className="mt-2 flex items-center gap-2 rounded-xl border border-destructive/40 px-3 py-2 text-meta">
@@ -152,9 +241,10 @@ export default function ChatPage() {
 
   return (
     <div className="flex h-dvh w-full overflow-clip bg-background text-foreground">
-      <Sidebar onNewChat={newChat} />
+      <Sidebar onNewChat={newChat} activeChatId={activeChatId} onOpenChat={openChat} onDeletedChat={onDeletedChat} />
+      <Drawer open={drawerOpen} onClose={closeDrawer} onNewChat={newChat} activeChatId={activeChatId} onOpenChat={openChat} onDeletedChat={onDeletedChat} returnFocusRef={menuButtonRef} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <CommandBar title={turns.length > 0 ? "Chat" : "New chat"} meta="Grounded answers from JW Library" onNewChat={newChat} />
+        <CommandBar title={turns.length > 0 ? activeTitle ?? "Chat" : "New chat"} meta="Grounded answers from JW Library" onNewChat={newChat} onOpenMenu={() => setDrawerOpen(true)} menuOpen={drawerOpen} menuButtonRef={menuButtonRef} />
         <main id="main" className="relative flex min-h-0 flex-1">
           <div className="flex min-w-0 flex-1 flex-col">
             {turns.length === 0 ? (

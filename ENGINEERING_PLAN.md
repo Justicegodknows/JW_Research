@@ -171,6 +171,10 @@ Remaining:
   thread, composer); citations are pills with a hover card, and the latest
   answer's sources are in a right-hand panel from `lg` up and under the
   answer below it. See PROGRESS "Chat UI ported from vlincta-AI".
+- 5.0a **Saved chats, 2026-12-01:** chats are kept in the browser
+  (localStorage) and listed in the side bar and the phone drawer, with
+  search, rename and delete, in Vlincta's history-list style. Syncing chats
+  across devices would need a database; not planned yet.
 - 5.1 Book chunks feed the context but are not shown as sources; decide
   whether to list them (title + file) in the sources panel.
 - 5.2 Citations show URL but not paragraph number although `paragraph_end` is

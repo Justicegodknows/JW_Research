@@ -2,21 +2,22 @@
 import * as React from "react";
 import { MessageCirclePlus, PanelLeft } from "lucide-react";
 
+import { ChatList } from "@/components/portal/chat-list";
 import { BrandMark } from "@/components/portal/ui/brand-mark";
 import { Wordmark } from "@/components/ui/wordmark";
 import { cn } from "@/lib/utils";
-import { FOCUS_RING, PANEL_ROW, PANEL_ROW_REST, RAIL_ITEM, RAIL_ITEM_REST, SIDEBAR_GROUP } from "@/lib/ui/tokens";
+import { FOCUS_RING, PANEL_ROW, PANEL_ROW_REST, RAIL_ITEM, RAIL_ITEM_REST } from "@/lib/ui/tokens";
 
 /*
  * The left side bar, ported from vlincta-AI (`src/components/portal/sidebar.tsx`
  * and `rail.tsx`): 272 px on the sidebar surface with a hairline on its right,
  * the brand row at header height, panel rows below; collapsed, a 56 px rail of
- * icons. JW_Research has one screen, so the rows are "New chat" and a short
- * note on what the answers draw from. Hidden below `md`, as in Vlincta.
+ * icons. Below "New chat" sits the list of saved chats (`chat-list.tsx`).
+ * Hidden below `md`, as in Vlincta.
  */
 const TOGGLE = cn("inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-sidebar-active/60 hover:text-foreground sm:size-control", FOCUS_RING);
 
-export function Sidebar({ onNewChat }: { onNewChat: () => void }) {
+export function Sidebar({ onNewChat, activeChatId, onOpenChat, onDeletedChat }: { onNewChat: () => void; activeChatId: string | null; onOpenChat: (id: string) => void; onDeletedChat: (id: string) => void }) {
   const [collapsed, setCollapsed] = React.useState(false);
 
   if (collapsed) {
@@ -55,12 +56,7 @@ export function Sidebar({ onNewChat }: { onNewChat: () => void }) {
           </ul>
         </nav>
         <div className="mx-2 my-2 h-px bg-border" aria-hidden />
-        <div className="px-2">
-          <p className={cn(SIDEBAR_GROUP, "px-2.5 pb-1")}>About</p>
-          <p className="px-2.5 text-meta text-muted-foreground">
-            Answers are drawn from indexed JW publications and cite their sources. For personal study.
-          </p>
-        </div>
+        <ChatList activeId={activeChatId} onOpen={onOpenChat} onDeleted={onDeletedChat} />
       </div>
     </aside>
   );
