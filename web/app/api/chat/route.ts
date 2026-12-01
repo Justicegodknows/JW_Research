@@ -5,6 +5,8 @@ import {
   type CoreMessage,
 } from "ai";
 import { buildPromptArtifacts, type ChatMessage } from "@/lib/prompt-assembly";
+import { accessCookieFrom, hasAccess } from "@/lib/access";
+import { vlinctaTools } from "@/lib/vlincta-mcp";
 import {
   booleanSetting,
   numberSetting,
@@ -106,6 +108,11 @@ function buildFallbackModel(
 }
 
 export async function POST(req: Request) {
+  // The proxy gate covers this route; checked here too, as Next's guide
+  // advises not to rely on the proxy alone (lib/access.ts, D9).
+  if (!(await hasAccess(accessCookieFrom(req.headers.get("cookie"))))) {
+    return Response.json({ error: "Sign in to use JW Research." }, { status: 401, headers: { Allow: ALLOWED_METHODS } });
+  }
   try {
     const body = (await req.json()) as { messages: ChatMessage[] };
     const messages = body.messages || [];
@@ -123,10 +130,15 @@ export async function POST(req: Request) {
       () => preStreamAbort.abort(),
       preStreamTimeoutMs,
     );
+    // Vlincta's jw.org tools through its MCP server, when JW_TOOLS_ENABLED is
+    // on and /mcp answers (lib/vlincta-mcp.ts); otherwise none.
+    const tools = await vlinctaTools();
+    const hasTools = Object.keys(tools).length > 0;
+
     let system: string;
     let sources: Awaited<ReturnType<typeof buildPromptArtifacts>>["sources"];
     try {
-      ({ system, sources } = await buildPromptArtifacts(lastUser.content));
+      ({ system, sources } = await buildPromptArtifacts(lastUser.content, { tools: hasTools }));
     } finally {
       clearTimeout(preStreamTimer);
     }
@@ -160,6 +172,8 @@ export async function POST(req: Request) {
       frequencyPenalty: readOptionalNumberEnv("JW_CHAT_FREQUENCY_PENALTY"),
       maxRetries: 0,
       abortSignal: req.signal,
+      // With tools the model may search, read, then answer: at most 4 steps.
+      ...(hasTools ? { tools, maxSteps: 4 } : {}),
     });
 
     void result.text

@@ -31,6 +31,113 @@ Rules:
 
 ## Entries
 
+### 2026-12-01 — Fix: chat failed with "Embedding request timed out after 15000ms" (M5, M11)
+
+- **Commit:** see branch `vlincta-tools` (PR #11)
+- **Built / changed:**
+  - Cause: Vlincta's embedding provider was congested by the crawl run (two
+    calls in flight; 26 provider 504s so far), so the chat's one query
+    embedding waited past its 15 s limit; and `embed.ts` first tried
+    `/openai/embeddings`, a 404 costing ~2.5 s, before the right URL.
+  - `web/lib/embed.ts`: the configured base URL is tried first; the timeout
+    default is 25 s (`EMBED_TIMEOUT_MS`); a timeout, 429 or 5xx is tried once
+    more; other errors are not retried.
+  - `web/lib/chat-errors.ts`: the error card shows plain words (e.g. "The
+    publications search is busy and didn't answer in time. Try again in a
+    moment.") instead of the raw JSON; the raw text goes to the console.
+  - DGX crawl run restarted with `--workers 1` (resumed at 37,668 pages), so
+    it leaves the shared provider room for the chat.
+- **Files:** `web/lib/embed.ts`, `web/lib/chat-errors.ts`, `web/app/page.tsx`,
+  `web/lib/__tests__/{env-and-embed,chat-errors}.test.ts`, `PROGRESS.md`.
+- **Verified:**
+  - `/openai/embeddings` → 404 in 2.6 s; `/openai/v1/embeddings` → 200 in
+    3.7 s (under load).
+  - `npx jest` → 54 passed, 4 skipped (right URL first and only, retry after
+    504, no retry on 401, plain-word errors for the screenshot's payload).
+  - Local server wired to production, crawl running: the screenshot's
+    question answered in 14 s, a second question in 17 s.
+  - `npx tsc --noEmit -p .` → 0; `npm run build` → 0; Playwright → 10 passed.
+- **Open:** production gets this when PR #11 is merged (which also turns on
+  the password gate).
+
+### 2026-12-01 — Private access with a shared password (D9)
+
+- **Commit:** see branch `vlincta-tools`
+- **Built / changed:**
+  - Vercel's Password Protection is not available on the `jaylena` team's
+    Hobby plan (Pro plus a paid add-on); the owner chose a password in the
+    app. D9 revised in the plan.
+  - `web/lib/access.ts`: `JW_ACCESS_PASSWORD` (unset = open); the `jw_access`
+    cookie is an HMAC-SHA256 of a fixed label keyed by the password
+    (HttpOnly, SameSite=Lax, Secure on https, 30 days); constant-time
+    comparisons; same-site `next` paths only.
+  - `web/proxy.ts`: pages without the cookie → `/login?next=…`; API → 401.
+    `/api/chat` checks the cookie itself too. `/login` page in Vlincta's
+    style (brand, card, password field, primary button; works without JS),
+    `/api/login` (0.8 s delay on a wrong password), `/api/logout`.
+- **Files:** `web/lib/access.ts`, `web/lib/__tests__/access.test.ts`,
+  `web/proxy.ts`, `web/app/login/page.tsx`, `web/app/api/login/route.ts`,
+  `web/app/api/logout/route.ts`, `web/app/api/chat/route.ts`,
+  `web/.env.example`, `CLAUDE.md`, `ENGINEERING_PLAN.md`, `PROGRESS.md`.
+- **Verified:**
+  - `npx jest` → 50 passed, 4 skipped (open when unset, cookie tied to the
+    current password, empty and wrong passwords refused, constant-time
+    compare, `next` cannot leave the site, cookie parsing).
+  - Local server with a throwaway test password: `/` without cookie → 307 to
+    `/login`; `/api/chat` → 401; wrong password → back with an error; an
+    off-site `next` is ignored; right password → 303 to the requested path
+    with an HttpOnly cookie; `/` and `/api/chat` then pass; logout → locked
+    again. Sign-in page checked in the browser.
+  - `npx tsc --noEmit -p .` → 0; `npm run build` → 0 (Proxy listed);
+    Playwright → 10 passed (no password set there).
+- **Open:** set `JW_ACCESS_PASSWORD` in Vercel Production and redeploy; no
+  sign-out button in the UI yet (`POST /api/logout` exists).
+
+### 2026-12-01 — Vlincta's tools in the chat, jw.org only (M5)
+
+- **Commit:** see branch `vlincta-tools`
+- **Built / changed:**
+  - `web/lib/vlincta-mcp.ts`: a small client for Vlincta's MCP server
+    (`https://api.vlincta.com/mcp`, protocol 2025-06-18, JSON-RPC over HTTP).
+    The owner's key sees 29 tools, including Gmail send, Calendar create,
+    workspace files, memory and code sandboxes; JW_Research offers the model
+    only four: `jw_search` (vlincta__web_search, query scoped to jw.org /
+    wol.jw.org and results filtered to them), `jw_read_page`
+    (vlincta__web_fetch, any other host refused before calling Vlincta),
+    `current_time`, `calendar`. Off unless `JW_TOOLS_ENABLED=true`; if `/mcp`
+    fails the chat answers without tools.
+  - `/api/chat`: tools with `maxSteps: 4` when available. The system prompt
+    gets a tools variant (use tools only when the passages don't answer;
+    never narrate steps; cite tool pages as Markdown links, URLs only from
+    tools); without tools it is unchanged.
+  - Plain tool names: Vlincta's gateway refused `vlincta__web_search` as a
+    client tool name ("`<connector>__<capability>` names belong to Vlincta's
+    own tools").
+  - Links repeated as `【url】` after a Markdown link are dropped on render.
+  - Vlincta's RAG/CAG/KAG: the selector runs only on a person's turn inside a
+    Vlincta project, not for gateway calls; over `/mcp` only
+    `search_knowledge` (the workspace's own files) exists. Not connected.
+- **Files:** `web/lib/vlincta-mcp.ts`, `web/lib/markdown-text.ts`,
+  `web/lib/prompt-assembly.ts`, `web/app/api/chat/route.ts`,
+  `web/components/portal/chat/markdown.tsx`, `web/lib/__tests__/{vlincta-mcp,prompt-assembly,env-and-embed}.test.ts`,
+  `web/.env.example`, `CLAUDE.md`, `ENGINEERING_PLAN.md`, `PROGRESS.md`.
+- **Verified:**
+  - `npx jest` → 45 passed, 4 skipped (allowlist never offers Gmail/files,
+    jw.org limits, refused fetch makes no call, off by default, no tools when
+    `/mcp` is down, both prompt variants, `【url】` cleanup).
+  - `npx tsc --noEmit -p .` → 0; `npm run build` → 0; Playwright → 10 passed.
+  - Live, local server wired to production (Vlincta chat, embeddings, `/mcp`;
+    DGX Qdrant; tools on): "What is the Memorial?" answered from the index
+    with `[n]`, no tools; "how many days until 22 March 2027" called
+    `current_time` then `calendar` → 111 days, correct; "a video about the
+    Memorial, with the link" called `jw_search` then `jw_read_page` and linked
+    https://www.jw.org/en/jehovahs-witnesses/memorial/remember-jesus-death/,
+    no narration. Its first try timed out at the gateway (the crawl run was
+    using Vlincta at the same time); the retry took 31 s.
+- **Open:** set `JW_TOOLS_ENABLED=true` in Vercel to turn it on (after D9
+  password protection, since every tool call is usable by any visitor and
+  web search costs Vlincta per call); RAG/CAG/KAG on JW content is undecided.
+
 ### 2026-12-01 — Crawl indexing moved to the DGX (M11.3, D6)
 
 - **Commit:** see branch `crawl-on-dgx`

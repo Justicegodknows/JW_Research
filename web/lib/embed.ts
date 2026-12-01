@@ -23,21 +23,40 @@ export function embeddingEndpoints(base: string): string[] {
   const noV1Base = trimmed.replace(/\/v1$/, "");
   return Array.from(
     new Set([
-      // Host + /embeddings (works for TEI and some hosted gateways)
-      noV1Base + "/embeddings",
+      // Exact base shape + /embeddings first: the configured URL, e.g.
+      // https://api.vlincta.com/openai/v1 (a wrong guess costs a 404 round trip).
+      trimmed + "/embeddings",
       // Host + /v1/embeddings (OpenAI-compatible default)
       noV1Base + "/v1/embeddings",
-      // Exact base shape + /embeddings, e.g. https://api.vlincta.com/openai/v1
-      trimmed + "/embeddings",
+      // Host + /embeddings (works for TEI and some hosted gateways)
+      noV1Base + "/embeddings",
     ]),
   );
 }
 
+/** Statuses worth one more try: rate limits and gateway or provider timeouts. */
+const RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
+
+/**
+ * Embeds one text. A timeout, rate limit or 5xx is tried once more, so a
+ * moment of congestion at the embedding provider does not fail the question.
+ */
 export async function embedQuery(text: string): Promise<number[]> {
+  try {
+    return await embedOnce(text);
+  } catch (err) {
+    if (err instanceof RetryableEmbedError) return embedOnce(text);
+    throw err;
+  }
+}
+
+class RetryableEmbedError extends Error {}
+
+async function embedOnce(text: string): Promise<number[]> {
   const base = requireSetting("EMBED_URL");
   const model = requireSetting("EMBED_MODEL");
   const key = requireSetting("EMBED_API_KEY");
-  const timeoutMs = numberSetting("EMBED_TIMEOUT_MS") ?? 15000;
+  const timeoutMs = numberSetting("EMBED_TIMEOUT_MS") ?? 25000;
   const dimensions = embedDimensions();
 
   const body: Record<string, unknown> = { model, input: [text] };
@@ -63,7 +82,7 @@ export async function embedQuery(text: string): Promise<number[]> {
       const message = err instanceof Error ? err.message : String(err);
       const lower = message.toLowerCase();
       if (lower.includes("timeout") || lower.includes("abort")) {
-        throw new Error(
+        throw new RetryableEmbedError(
           "Embedding request timed out after " +
             timeoutMs +
             "ms (endpoint: " +
@@ -100,7 +119,8 @@ export async function embedQuery(text: string): Promise<number[]> {
     const responseBody = await res.text();
     // If we got a 404, try the next candidate. Otherwise fail fast.
     if (res.status !== 404) {
-      throw new Error(
+      const ErrorType = RETRY_STATUSES.has(res.status) ? RetryableEmbedError : Error;
+      throw new ErrorType(
         "Embedding request failed: " +
           res.status +
           " " +

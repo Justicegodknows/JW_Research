@@ -175,6 +175,13 @@ Remaining:
   (localStorage) and listed in the side bar and the phone drawer, with
   search, rename and delete, in Vlincta's history-list style. Syncing chats
   across devices would need a database; not planned yet.
+- 5.0b **Vlincta's tools, 2026-12-01 (off until `JW_TOOLS_ENABLED=true`):**
+  through Vlincta's MCP server the chat may search and read jw.org /
+  wol.jw.org and use the date and a calendar; nothing else the key reaches.
+  Vlincta's RAG/CAG/KAG layers only run inside Vlincta's own chat on a
+  project's files, so they do not apply to this index (owner's call whether
+  to pursue). Turn on D9 password protection before enabling on the public
+  site.
 - 5.1 Book chunks feed the context but are not shown as sources; decide
   whether to list them (title + file) in the sources panel.
 - 5.2 Citations show URL but not paragraph number although `paragraph_end` is
@@ -551,6 +558,6 @@ curl -s -H "api-key: $QDRANT_API_KEY" "$QDRANT_URL/collections/$QDRANT_COLLECTIO
 | D6 | Where crawler and indexer run | **Revised 2026-12-01:** with Qdrant on the DGX, the compose `crawler` and `indexer` services run there too; one-off runs (e.g. the book rebuild) can run from the owner's Mac through the tunnel | Copy or re-crawl `data/raw/` (61 GB on the Mac) onto the DGX volume for M11, or run M11 from the Mac |
 | D7 | Crawl profile | **Polite, daily**: obey robots.txt, ≥1 s delay, AutoThrottle | 2.1; daily schedule (systemd timer or compose scheduler with a 1,440-minute interval) |
 | D8 | Variable names | **Rename** `NVIDIA_*` to `LLM_*` / `EMBED_*` | Rename across web, indexer, compose, docs and Vercel in one change |
-| D9 | Access to `/api/chat` | **Vercel deployment protection** (password) on the whole site | Enable in Vercel; confirm the plan covers production domains |
+| D9 | Access to `/api/chat` | **Revised 2026-12-01: a shared password in the app.** Vercel's Password Protection is not on the Hobby plan | `JW_ACCESS_PASSWORD` in Vercel; built (`web/proxy.ts`, `web/lib/access.ts`, `/login`) |
 | D10 | Live ingest | **Keep**, and fix the point ids | Change `live:<base64>` ids in `web/lib/liveIngest.ts` to UUIDs (Qdrant rejects other strings) |
 | D11 | Vercel previews | **Build-only**, no secrets | Remove all API keys and Qdrant settings from Vercel's Preview environment |

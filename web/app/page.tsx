@@ -16,6 +16,7 @@ import { Sidebar } from "@/components/portal/sidebar";
 import { SourcesPanel } from "@/components/portal/sources-panel";
 import { Starters } from "@/components/portal/starters";
 import { BrandMark } from "@/components/portal/ui/brand-mark";
+import { friendlyChatError } from "@/lib/chat-errors";
 import { chatStore, type SavedMessage } from "@/lib/chat-store";
 import { cn } from "@/lib/utils";
 import { CONTENT_COL, FOCUS_RING, HEADLINE } from "@/lib/ui/tokens";
@@ -87,7 +88,8 @@ export default function ChatPage() {
     },
     onError(error) {
       pendingSourcesRef.current = null;
-      setUiError(error?.message || "The answer could not be fetched. Try again in a moment.");
+      if (error?.message) console.warn("/api/chat failed:", error.message);
+      setUiError(friendlyChatError(error?.message));
     },
   });
 
