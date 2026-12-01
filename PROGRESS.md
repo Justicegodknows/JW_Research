@@ -31,6 +31,41 @@ Rules:
 
 ## Entries
 
+### 2026-12-01 — Saved chats in the side bar (M5)
+
+- **Commit:** see branch `saved-chats` (after PR #7)
+- **Built / changed:**
+  - Chats are saved in the browser's localStorage (`web/lib/chat-store.ts`,
+    key `jw-research.chats.v1`, newest first, at most 200; the oldest are
+    dropped if the browser's storage is full). Each keeps its messages and
+    each answer's sources, so citations come back when it is reopened.
+  - A new chat gets an id when its first question is sent and is saved when
+    the answer finishes; opening a chat does not re-save it or move it. The
+    open chat's id is in the address (`?chat=`), so a reload reopens it.
+  - Side bar: a "Chats" list in Vlincta's history-list style
+    (`components/portal/chat-list.tsx`): search, a "⋯" menu with Rename
+    (typed in place) and Delete (confirmed in place). The header shows the
+    open chat's title. Below `md`, a menu button in the header opens a drawer
+    with the same list (`components/portal/drawer.tsx`).
+  - Vlincta's Archive is not ported (it needs its server history).
+- **Files:** `web/lib/chat-store.ts`, `web/lib/__tests__/chat-store.test.ts`,
+  `web/components/portal/{chat-list,drawer,sidebar,command-bar}.tsx`,
+  `web/app/page.tsx`, `CLAUDE.md`, `ENGINEERING_PLAN.md`, `PROGRESS.md`.
+- **Verified:**
+  - `cd web && npx jest` → 35 passed, 4 skipped (8 new store tests: save and
+    list order, sources kept, rename survives re-save, blank rename ignored,
+    delete, corrupt value, 200 cap, full storage, no storage).
+  - `cd web && npx tsc --noEmit -p .` → 0; `npm run build` → 0;
+    `npx playwright test tests/chat-ui.spec.ts --project=chromium` → 10 passed.
+  - In the browser (dev server, `/api/chat` replaced in the page by a canned
+    answer): two chats saved and listed newest first; opening the older one
+    restored its turns and sources without reordering; reload with `?chat=`
+    reopened it; rename and delete worked; on a 375 px screen the drawer
+    opened, opening a chat closed it and returned focus to the menu button.
+    Test chats were cleared afterwards.
+- **Open:** chats do not sync across devices or browsers (would need a
+  database); chats saved before a browser's data is cleared are lost.
+
 ### 2026-12-01 — Production switched to Vlincta and jw_research_v2; Qdrant key on; answer prompt fixed (M5, M8.1, M9, M10, M11.2)
 
 - **Commit:** see branch `answer-prompt-and-switchover` (after PRs #5 and #6)
