@@ -85,9 +85,10 @@ class EmbeddingClient:
         for attempt in range(self.retries + 1):
             try:
                 return self._post(texts)
-            except TransientEmbeddingError:
+            except TransientEmbeddingError as error:
                 if attempt == self.retries:
                     raise
+                print(f"[embed] {error}; retry {attempt + 1}/{self.retries} in {delay:.0f} s ({len(texts)} texts)", flush=True)
                 time.sleep(delay)
                 delay *= 2
         raise AssertionError("unreachable")
@@ -110,7 +111,9 @@ class EmbeddingClient:
                 raise TransientEmbeddingError(f"{type(error).__name__} from {endpoint}") from error
 
             if resp.status_code in RETRY_STATUSES:
-                raise TransientEmbeddingError(f"HTTP {resp.status_code} from {endpoint}")
+                headers = getattr(resp, "headers", None) or {}
+                wait = headers.get("retry-after") or headers.get("x-ratelimit-reset-tokens") or ""
+                raise TransientEmbeddingError(f"HTTP {resp.status_code} from {endpoint}" + (f" (wait {wait})" if wait else ""))
             if resp.status_code == 404:
                 last_404_body = resp.text
                 continue
