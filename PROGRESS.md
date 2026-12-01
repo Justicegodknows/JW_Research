@@ -56,9 +56,14 @@ Rules:
     1,900 → "Exodus 38:16", "Hebrews 4:2", "1 Chronicles 9:42", each with
     "New World Translation of the Holy Scriptures (Study Edition)".
   - First restart (old upsert) failed with the 48 MB error above, now
-    logged with Qdrant's reason; second restart: see **Open**.
-- **Open:** watch `indexer/data/crawl_index.log` on `spark`. Merge PR #13 so
-  the DGX checkout can go back to `main`.
+    logged with Qdrant's reason. Second restart (`a152d2e`, 2026-12-02
+    ~00:15 CET, `--workers 1`): the 2,196-chunk page stored (1,978 points
+    after dedup), state log 41,604 → 42,588 in ~7 min, still running; a new
+    footnote page has title "Footnote", publication "".
+- **Open:** watch `indexer/data/crawl_index.log` on `spark`; its first ETA
+  readings were 120–140 h at ~140–155 files/min (the earlier run showed
+  ~470–500 files/min), so check the rate again once it settles. Merge PR #13
+  so the DGX checkout can go back to `main`.
 
 ### 2026-12-01 — Real titles and publications for crawled pages (M3, M11)
 
