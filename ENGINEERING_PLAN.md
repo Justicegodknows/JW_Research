@@ -27,7 +27,7 @@ Last reviewed against the code: 2026-12-01.
 | M7 | Scheduled crawl → re-index | Partly done |
 | M8 | Hardening (security, CI, tests, cleanup) | Partly done |
 | M9 | Move models to the Vlincta gateway | Partly done |
-| M10 | Single `production` environment | Not started |
+| M10 | Single `production` environment | Partly done |
 | M11 | Index the full crawl | Not started |
 
 Suggested order: **M8 security items (8.1–8.3) → M9 dimension decision →
@@ -63,7 +63,7 @@ Evidence:
 
 Remaining:
 - 2.1 Crawl profile for recurring runs (decided, D7): polite, daily —
-  `ROBOTSTXT_OBEY = True`, `DOWNLOAD_DELAY ≥ 1`, AutoThrottle on.
+  `ROBOTSTXT_OBEY = True`, `DOWNLOAD_DELAY ≥ 1`, AutoThrottle on. **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 - 2.2 Either implement `--since` (skip pages whose stored `fetched_at`/
   `content_hash` is recent) or remove the flag.
 
@@ -92,9 +92,9 @@ embedding, which is fine.
 
 Remaining:
 - 3.1 Delete the stale outer copies `indexer/{parser,chunker,embedder}.py`
-  (edit only `indexer/indexer/`). Tracked under M8.6.
+  (edit only `indexer/indexer/`). **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 - 3.2 Add a small pytest for `parse_wol_html` + `chunk_doc` on a saved fixture
-  page that is synthetic or trimmed (no copyrighted text committed).
+  page that is synthetic or trimmed (no copyrighted text committed). **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 
 Acceptance criteria: a fixture page yields ≥ 1 chunk, each ≤ max chars unless
 a single paragraph is longer, each with `url` and `paragraph_end`.
@@ -123,7 +123,7 @@ Evidence:
 Remaining:
 - 4.1 Raise the default embedding batch to 64–256 chunks per call (keeps
   Vlincta's per-call ledger small) for both `pipeline.py` and
-  `ingest_files.py`.
+  `ingest_files.py`. **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 - 4.2 Change detection by `content_hash`: store `{path: content_hash}` in the
   state file and re-index when the hash changes; delete the page's old points
   (filter on `url`) before upserting new ones so shrinking pages leave no
@@ -131,7 +131,7 @@ Remaining:
 - 4.3 Create payload indexes on `url`, `source`, `publication` (needed for
   4.2 deletes and for filters).
 - 4.4 Add a one-shot mode (`--once`) so the pipeline can run as a batch job
-  rather than only as a forever-polling loop.
+  rather than only as a forever-polling loop. **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 
 Acceptance criteria:
 - Re-running the pipeline on unchanged files embeds nothing.
@@ -225,7 +225,7 @@ Remaining:
 - 7.1 Pick one scheduler (systemd timer **or** compose service), document it
   here, remove the other.
 - 7.2 Set a sane interval (weekly or daily, not every 5 minutes) with the
-  polite profile from 2.1.
+  polite profile from 2.1. **Done 2026-12-01:** systemd timer `OnCalendar=daily`, compose scheduler 1,440 minutes.
 - 7.3 Chain crawl → index: after each crawl, run the indexer `--once` with
   hash-based change detection (4.2).
 - 7.4 Log a summary per run (pages fetched, changed, chunks upserted) to
@@ -258,6 +258,8 @@ Work items (security first):
   `indexer/.env.example` (`NVIDIA_API_KEY`), `infra/.env.example`
   (`CLOUDFLARE_TUNNEL_TOKEN`, possibly `DGX_API_KEY`). Rotate them at the
   provider, replace with placeholders, and treat git history as leaked.
+  **Placeholders done 2026-12-01** (all three example files); rotating the
+  keys at each provider is still open (owner).
 - 8.3 **Rate-limit and CORS on `/api/chat`.** No rate limit; responses send
   `Access-Control-Allow-Origin: *`. Add a per-IP limit (e.g. Vercel KV/Upstash
   or Vercel Firewall rule) and restrict the origin to the production host.
@@ -272,14 +274,14 @@ Work items (security first):
   change the script to `eslint .`.
 - 8.7 **Jest alias.** `package.json` maps `@/` to `<rootDir>/lib/` but
   `tsconfig.json` maps it to `web/*`. Change the mapper to
-  `"^@/(.*)$": "<rootDir>/$1"`.
+  `"^@/(.*)$": "<rootDir>/$1"`. **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 - 8.8 **Live-ingest point ids.** `web/lib/liveIngest.ts` uses
   `"live:" + base64(url#i)`; Qdrant accepts only unsigned ints or UUIDs, so
   these upserts probably fail (errors are swallowed). Use a UUIDv5 of
-  `url#i`, and add a test.
+  `url#i`, and add a test. **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 - 8.9 **Stray files.** Delete `crawler/Documents/JW_Research/web/app/api/chat/route.ts`,
   `web/app/api/chat/route.ts.backup`, outer `indexer/{parser,chunker,embedder}.py`;
-  stop tracking `web/tsconfig.tsbuildinfo`.
+  stop tracking `web/tsconfig.tsbuildinfo`. **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 - 8.10 **Docs.** Bring `README.md` (pnpm → npm, Next 16, Jest), `AGENTS.md`,
   `ARCHITECTURE*.md`, `DEPLOYMENT*.md` in line with the code or point them at
   this file. The README already carries the private-study/copyright notice.
@@ -314,7 +316,10 @@ code change is needed to point them at Vlincta. Not yet sent to the live
 gateway.
 
 Remaining:
-- 9.1 **Decide the dimension** (blocks M11): (a) add `dimensions` support to
+- 9.1 **Dimension: done 2026-12-01.** Vlincta's gateway honours `dimensions`
+  (vlincta-AI PR #519, AC 8.20); `embed.ts` and `EmbeddingClient` send
+  `EMBED_DIMENSIONS` (1,024) and reject vectors of any other width. Original
+  options, kept for the record: (a) add `dimensions` support to
   the Vlincta gateway (Qwen3-Embedding supports Matryoshka truncation);
   (b) truncate to 1,024 and L2-normalise client-side in both `embed.ts` and
   `EmbeddingClient`; or (c) use 4,096 dims in a new collection. Whatever is
@@ -322,8 +327,8 @@ Remaining:
   be re-embedded with the new model — vectors from `bge`/`NV-Embed` and Qwen3
   are not comparable even at equal size. Recommendation: (a) or (b) at 1,024,
   which keeps Qdrant RAM and disk ~4× smaller for ~1.2M pages.
-- 9.2 Choose the chat model id and set `NVIDIA_MODEL`; set
-  `NVIDIA_USE_FALLBACK_MODEL=false` (the thinking-budget middleware targets
+- 9.2 Set `LLM_MODEL=vlincta/auto` (D4) and
+  `LLM_USE_FALLBACK_MODEL=false` (the thinking-budget middleware targets
   NVIDIA's API).
 - 9.3 Remove `JW_CHAT_TOP_P`, `JW_CHAT_TOP_K`, `JW_CHAT_PRESENCE_PENALTY`,
   `JW_CHAT_FREQUENCY_PENALTY` from `web/.env.local` and from Vercel (owner).
@@ -336,7 +341,7 @@ gateway ledger shows embedding calls with ≥ 64 inputs during indexing.
 
 Verify:
 ```bash
-curl -s https://api.vlincta.com/openai/v1/embeddings -H "Authorization: Bearer $NVIDIA_API_KEY" -H 'content-type: application/json' -d '{"model":"openai/qwen3-embedding-8b","input":["test"]}' | python -c "import sys,json; print(len(json.load(sys.stdin)['data'][0]['embedding']))"
+curl -s https://api.vlincta.com/openai/v1/embeddings -H "Authorization: Bearer $EMBED_API_KEY" -H 'content-type: application/json' -d '{"model":"openai/qwen3-embedding-8b","input":["test"],"dimensions":1024}' | python -c "import sys,json; print(len(json.load(sys.stdin)['data'][0]['embedding']))"
 ```
 ```bash
 cd web && npx jest lib/__tests__/pipeline.test.ts
@@ -368,28 +373,30 @@ environment.
 
 ### Variables and endpoints (`production`)
 
-Names below are as the code reads them today; they are to be renamed from
-`NVIDIA_*` to `LLM_*`/`EMBED_*` (decided, D8). Values live only in Vercel and
-host `.env` files.
+Names are `LLM_*`/`EMBED_*` (decision D8). The code still falls back to the old
+`NVIDIA_*` names until 10.11. Values live only in Vercel and host `.env` files;
+`web/.env.example` and `indexer/.env.example` list them with placeholders.
 
 | Variable | Used by | Production value / endpoint |
 |---|---|---|
-| `NVIDIA_LLM_URL` | web | `https://api.vlincta.com/openai/v1` |
-| `NVIDIA_EMBED_URL` | web, indexer, ingest | `https://api.vlincta.com/openai/v1` |
-| `NVIDIA_API_KEY` | web, indexer, ingest | Vlincta API key (secret) |
-| `NVIDIA_MODEL` | web | `vlincta/auto` (D4) |
-| `NVIDIA_EMBED_MODEL` | web, indexer, ingest | `openai/qwen3-embedding-8b` |
-| `NVIDIA_USE_FALLBACK_MODEL` | web | `false` (or unset); `NVIDIA_FALLBACK_MODEL` unset |
+| `LLM_URL` | web | `https://api.vlincta.com/openai/v1` |
+| `LLM_API_KEY` | web | Vlincta API key (secret) |
+| `LLM_MODEL` | web | `vlincta/auto` (D4) |
+| `LLM_USE_FALLBACK_MODEL` | web | `false`; `LLM_FALLBACK_*` unset |
+| `EMBED_URL` | web, indexer, ingest | `https://api.vlincta.com/openai/v1` |
+| `EMBED_API_KEY` | web, indexer, ingest | Vlincta API key (secret) |
+| `EMBED_MODEL` | web, indexer, ingest | `openai/qwen3-embedding-8b` |
+| `EMBED_DIMENSIONS` | web, indexer, ingest | `1024` (D1) |
 | `QDRANT_URL` | web, indexer, ingest | the Qdrant server on Scaleway (D2); URL to be set when the server exists |
-| `QDRANT_API_KEY` | web, indexer, ingest | Qdrant service key (secret, required) |
-| `QDRANT_COLLECTION` | web, indexer, ingest | a new collection, e.g. `jw_research_v2`, 1,024 dims (D1, D3) |
+| `QDRANT_API_KEY` | web, indexer, ingest | Qdrant service key (secret; required by the indexer) |
+| `QDRANT_COLLECTION` | web, indexer, ingest | a new collection, e.g. `jw_research_v2`, 1,024 dims (D1, D3); required by the indexer |
 | `JW_LIVE_INGEST_ENABLED`, `JW_LIVE_INGEST_MAX_URLS`, `JW_LIVE_INGEST_MAX_CHUNKS`, `JW_LIVE_INGEST_TIMEOUT_MS`, `JW_USER_AGENT` | web | as tuned |
 | `JW_RETRIEVAL_TOP_K`, `JW_RETRIEVAL_FINAL_K`, `JW_RETRIEVAL_MMR_LAMBDA`, `JW_CONTEXT_BUDGET_CHARS` | web | as tuned |
 | `JW_PROMPT_CACHE_TTL_MS`, `JW_PROMPT_CACHE_MAX_ENTRIES` | web | defaults |
 | `JW_CHAT_TEMPERATURE` | web | as tuned |
 | `JW_CHAT_TOP_P`, `JW_CHAT_TOP_K`, `JW_CHAT_PRESENCE_PENALTY`, `JW_CHAT_FREQUENCY_PENALTY` | web | **unset** (Vlincta refuses them) |
-| `NVIDIA_EMBED_TIMEOUT_MS`, `QDRANT_TIMEOUT_MS`, `PRE_STREAM_TIMEOUT_MS` | web | defaults or tuned |
-| `BACKEND_URL`, `BACKEND_CHAT_PATH`, `BACKEND_ALLOW_LOCAL_FALLBACK`, `BACKEND_PROXY_TIMEOUT_MS` | web | **removed** with proxy mode (D5, 10.6) |
+| `EMBED_TIMEOUT_MS`, `QDRANT_TIMEOUT_MS`, `PRE_STREAM_TIMEOUT_MS` | web | defaults or tuned |
+| `BACKEND_*` | — | **removed** with proxy mode (D5) |
 
 Deploy target: Vercel project built from `vercel.json` (`web/package.json`
 with `@vercel/next`), production branch `main`, the app's production domain.
@@ -399,31 +406,45 @@ with `@vercel/next`), production branch `main`, the app's production domain.
 - 10.1 Delete `infra/docker-compose.local.yml`, `infra/.env.local.example`,
   `infra/LOCAL_DEPLOYMENT.md`, and `local/docker-compose.local.yml` (and the
   `local/` directory).
-- 10.2 `web/.env.example`: remove the LOCAL DEVELOPMENT section and the
+- 10.2 **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings"). `web/.env.example`: remove the LOCAL DEVELOPMENT section and the
   "For LOCAL DEVELOPMENT" header lines; keep one `production` section with the
   table above; fold the VLINCTA GATEWAY section into it; replace every secret
   value with a placeholder (8.2).
-- 10.3 `infra/.env.example` and `indexer/.env.example`: same variable names
+- 10.3 **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings"). `infra/.env.example` and `indexer/.env.example`: same variable names
   and placeholders as above; drop `HF_TOKEN`/vLLM/TEI variables once M9 is
   done.
 - 10.4 `infra/docker-compose.yml`: drop `vllm` and `embed` services (M9);
   keep `qdrant` only if production Qdrant stays on the DGX host; keep
   `crawler` and `indexer` pointing at the production `QDRANT_URL`.
-- 10.5 `web/lib/embed.ts`, `web/lib/qdrant.ts`, `web/lib/liveIngest.ts`:
+- 10.5 **Partly done 2026-12-01:** `isLocalUrl` branches removed and
+  missing settings fail fast by name; the NVIDIA defaults remain only as
+  legacy fallbacks until 10.11. `web/lib/embed.ts`, `web/lib/qdrant.ts`, `web/lib/liveIngest.ts`:
   remove the `isLocalUrl` branches (localhost-specific behaviour) and the
   `https://integrate.api.nvidia.com/v1` / `NV-Embed-QA` defaults; fail fast if
   `NVIDIA_EMBED_URL`, `NVIDIA_EMBED_MODEL`, `QDRANT_URL` or `QDRANT_API_KEY`
   is missing.
 - 10.6 `web/app/api/chat/route.ts` and `web/app/api/health/proxy/route.ts`:
-  remove proxy mode (`BACKEND_*`) (decided, D5).
+  remove proxy mode (`BACKEND_*`) (decided, D5). **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 - 10.7 `web/lib/__tests__/pipeline.test.ts`: drop the `http://localhost:6333`
   default; require `QDRANT_URL`/`QDRANT_API_KEY` from the pulled production
-  env and keep the test read-only.
+  env and keep the test read-only. **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 - 10.8 Indexer: `pipeline.py` and `ingest_files.py` already exit when
   `QDRANT_URL` is unset and have no localhost default. Also require
   `QDRANT_API_KEY` there, and stop defaulting `QDRANT_COLLECTION` to
   `jw_research` (`pipeline.py` lines 31 and 60) so a missing variable cannot
-  write to the wrong collection.
+  write to the wrong collection. **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
+- 10.11 **Switch Vercel and hosts to the new names, then drop the fallbacks.**
+  Set `LLM_URL`, `LLM_API_KEY`, `LLM_MODEL`, `EMBED_URL`, `EMBED_API_KEY`,
+  `EMBED_MODEL`, `EMBED_DIMENSIONS`, `QDRANT_*` in Vercel's Production
+  environment (owner) and in each host's `.env`; then delete `LEGACY` in
+  `web/lib/env.ts` and `_LEGACY` in `indexer/indexer/settings.py`. Until then
+  each group (`LLM_*`, `EMBED_*`) switches as a whole only once its URL is set
+  under the new name; before that it reads the old `NVIDIA_*` values and
+  defaults, API key included. **Status 2026-12-01:** `LLM_API_KEY` and
+  `EMBED_API_KEY` are set in Vercel Production (Secret type, so `vercel env
+  pull` cannot download them; local runs read the key from the macOS Keychain
+  item `vlincta-api-key`). Switch chat by adding `LLM_URL` and `LLM_MODEL`;
+  switch embeddings only together with the new 1,024-dim collection (D3).
 - 10.9 Docs: rewrite `ENVIRONMENT.md` around the table above; remove "Local
   Development" sections from `AGENTS.md`, `README.md`, `web/README.md`,
   `DEPLOYMENT.md`, `DEPLOYMENT_CHECKLIST.md`, `QUICK_REFERENCE.md`,

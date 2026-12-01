@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import time
 from pathlib import Path
 from typing import Dict, Iterable, List, Set
@@ -13,6 +12,7 @@ from dotenv import load_dotenv
 from .chunker import Chunk, chunk_doc
 from .embedder import EmbeddingClient
 from .parser import parse_wol_html
+from .settings import qdrant_collection, require
 
 
 def iter_raw_items(raw_dir: Path) -> Iterable[Dict]:
@@ -28,7 +28,7 @@ def ensure_collection(qdrant_url: str, api_key: str | None, dim: int) -> None:
     if api_key:
         headers["api-key"] = api_key
 
-    name = os.getenv("QDRANT_COLLECTION", "jw_research")
+    name = qdrant_collection()
     r = requests.get(
         f"{qdrant_url.rstrip('/')}/collections/{name}", headers=headers, timeout=30
     )
@@ -57,7 +57,7 @@ def upsert_chunks(
     if api_key:
         headers["api-key"] = api_key
 
-    name = os.getenv("QDRANT_COLLECTION", "jw_research")
+    name = qdrant_collection()
 
     points = []
     for c, v in zip(chunks, vectors):
@@ -168,7 +168,12 @@ def main() -> None:
         help="Directory with crawler raw *.json files",
     )
     ap.add_argument("--state", type=str, default="data/indexer_state.json")
-    ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument(
+        "--batch-size",
+        type=int,
+        default=128,
+        help="Chunks per embedding call (64-256 keeps Vlincta's per-call ledger small)",
+    )
     ap.add_argument("--max-chars", type=int, default=1200)
     ap.add_argument("--overlap-chars", type=int, default=150)
     ap.add_argument(
@@ -177,13 +182,17 @@ def main() -> None:
         default=30,
         help="How often to check for new raw files",
     )
+    ap.add_argument(
+        "--once",
+        action="store_true",
+        help="Index the files not yet in the state file, then exit (batch job)",
+    )
 
     args = ap.parse_args()
 
-    qdrant_url = os.getenv("QDRANT_URL")
-    if not qdrant_url:
-        raise SystemExit("QDRANT_URL must be set")
-    qdrant_key = os.getenv("QDRANT_API_KEY")
+    qdrant_url = require("QDRANT_URL")
+    qdrant_key = require("QDRANT_API_KEY")
+    qdrant_collection()  # fail before any embedding is paid for
 
     embed = EmbeddingClient()
 
@@ -204,6 +213,10 @@ def main() -> None:
             max_chars=args.max_chars,
             overlap_chars=args.overlap_chars,
         )
+
+        if args.once:
+            print(f"Indexed {new_files} new files.", flush=True)
+            return
 
         # If nothing new, sleep.
         if new_files == 0:

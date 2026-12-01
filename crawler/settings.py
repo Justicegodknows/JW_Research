@@ -1,7 +1,8 @@
 """Scrapy settings - polite, single-domain, English only.
 
-This project targets sites that may rate-limit or block aggressive crawlers.
-Use a fast crawl profile when you need broader coverage, but keep the cache on.
+Polite profile for the scheduled daily crawl (ENGINEERING_PLAN.md decision
+D7): obey robots.txt, at least one second between requests to a domain, and
+AutoThrottle backing off when the sites slow down.
 """
 
 from pathlib import Path
@@ -17,22 +18,22 @@ NEWSPIDER_MODULE = "crawler.spiders"
 # Identify the crawler (keep this honest and stable).
 USER_AGENT = "JW_Research_Personal_Bot/0.1 (private study; contact: owner)"
 
-# Fast crawl profile.
-ROBOTSTXT_OBEY = False
+# Polite crawl profile (decision D7).
+ROBOTSTXT_OBEY = True
 
-# Higher concurrency for broader coverage.
-CONCURRENT_REQUESTS = 8
-CONCURRENT_REQUESTS_PER_DOMAIN = 4
-
-# Remove artificial delay for faster crawling.
-DOWNLOAD_DELAY = 0.0
+# One request at a time per domain, at least a second apart.
+CONCURRENT_REQUESTS = 4
+CONCURRENT_REQUESTS_PER_DOMAIN = 1
+DOWNLOAD_DELAY = 1.0
+# No jitter: Scrapy would otherwise wait 0.5-1.5x the delay. AutoThrottle
+# never goes below DOWNLOAD_DELAY, so every gap is at least a second.
 RANDOMIZE_DOWNLOAD_DELAY = False
 
-# Disable throttling in fast crawl mode.
-AUTOTHROTTLE_ENABLED = False
-AUTOTHROTTLE_START_DELAY = 0.0
-AUTOTHROTTLE_MAX_DELAY = 0.0
-AUTOTHROTTLE_TARGET_CONCURRENCY = 8.0
+# Back off automatically when responses slow down.
+AUTOTHROTTLE_ENABLED = True
+AUTOTHROTTLE_START_DELAY = 1.0
+AUTOTHROTTLE_MAX_DELAY = 30.0
+AUTOTHROTTLE_TARGET_CONCURRENCY = 1.0
 
 # Cache responses to avoid refetching during development.
 HTTPCACHE_ENABLED = True

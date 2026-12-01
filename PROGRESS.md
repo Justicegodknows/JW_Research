@@ -31,6 +31,83 @@ Rules:
 
 ## Entries
 
+### 2026-12-01 — Switch settings groups only with their URL; Vlincta keys in Vercel (M10, 10.11)
+
+- **Commit:** see branch `build-vlincta-production` (PR #4)
+- **Built / changed:**
+  - Vercel Production now has `LLM_API_KEY` and `EMBED_API_KEY` (owner, via
+    `vercel env add`, Secret type). Production still runs on the `NVIDIA_*`
+    settings; no URL or model was switched.
+  - Fixed a flaw in the previous entry's fallbacks: a new key alone would have
+    been sent to the old NVIDIA URL. `web/lib/env.ts` and
+    `indexer/indexer/settings.py` now switch each group (`LLM_*`, `EMBED_*`)
+    as a whole, only once its URL is set under the new name; before that the
+    whole group, key included, reads the old names, and `EMBED_DIMENSIONS` is
+    ignored. Plan item 10.11 updated.
+- **Files:** `web/lib/env.ts`, `web/lib/__tests__/env-and-embed.test.ts`,
+  `indexer/indexer/settings.py`, `indexer/tests/test_indexer.py`,
+  `web/.env.example`, `CLAUDE.md`, `ENGINEERING_PLAN.md`, `PROGRESS.md`.
+- **Verified:**
+  - `cd web && npx tsc --noEmit -p .` → exit 0.
+  - `cd web && npx jest` → 22 passed, 4 skipped; includes a test with today's
+    production mix (NVIDIA URLs + new keys) that reads the NVIDIA key.
+  - `cd indexer && python -m pytest -q` → 10 passed; includes the same case.
+  - `npx vercel env ls production` listed the variable names (no values).
+- **Open:** set `LLM_URL`/`LLM_MODEL` in Vercel to move chat to Vlincta; switch
+  `EMBED_*` with the new collection (D2, D3, M11); then 10.11.
+
+### 2026-12-01 — Production settings and Vlincta embeddings (M2, M3, M4, M7, M8, M9, M10)
+
+- **Commit:** see the PR for branch `build-vlincta-production`
+- **Built / changed:**
+  - Web: settings read through `web/lib/env.ts` with `LLM_*`/`EMBED_*` names
+    (D8), falling back to the old `NVIDIA_*` names and defaults until 10.11;
+    `embedQuery` sends `EMBED_DIMENSIONS` as `dimensions` and rejects vectors
+    of any other width (D1); proxy mode and `/api/health/proxy` removed (D5);
+    `isLocalUrl` branches removed; live-ingest point ids are UUIDv5s (D10, 8.8).
+  - Indexer: `indexer/indexer/settings.py` (same names and fallbacks);
+    `EmbeddingClient` sends `dimensions`; default batch 128 (4.1); `--once`
+    (4.4); `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION` required with no
+    defaults (10.8); stale outer modules deleted (3.1); unit tests (3.2).
+  - Crawler: polite profile and daily schedule (D7, 2.1, 7.2). Compose
+    indexer service fixed to run from `/app/indexer` with `EMBED_*` settings.
+  - Env examples rewritten as one `production` set with placeholders (10.2,
+    10.3, 8.2 placeholders); Jest alias fixed and Playwright excluded from
+    Jest (8.7); stray route copies deleted and `tsconfig.tsbuildinfo`
+    untracked (8.9). `ENGINEERING_PLAN.md` statuses updated; 10.11 added.
+- **Files:** `web/lib/{env,embed,qdrant,liveIngest}.ts`,
+  `web/lib/__tests__/{env-and-embed,pipeline}.test.ts`,
+  `web/app/api/chat/route.ts`, `web/app/api/health/proxy/route.ts` (deleted),
+  `web/package.json`, `web/.gitignore`, `web/.env.example`;
+  `indexer/indexer/{settings,embedder,pipeline,ingest_files}.py`,
+  `indexer/tests/test_indexer.py`, `indexer/{chunker,embedder,parser,ingest_files}.py`
+  (deleted), `indexer/.env.example`; `crawler/settings.py`,
+  `crawler/systemd/jw-crawler.timer`; `infra/docker-compose.yml`,
+  `infra/.env.example`; `CLAUDE.md`, `ENGINEERING_PLAN.md`, `PROGRESS.md`.
+- **Verified:**
+  - `cd web && npx tsc --noEmit -p .` → exit 0.
+  - `cd web && npx jest` → 3 suites, 20 passed, 4 skipped (the production
+    embedding/Qdrant tests, skipped without production variables).
+  - `cd web && npm run build` → exit 0; routes `/` and `/api/chat`.
+  - `cd indexer && python -m pytest -q` → 9 passed (Python 3.9 virtualenv with
+    `requests`, `python-dotenv`, `beautifulsoup4`, `lxml`, `pytest`).
+  - `python -m indexer.pipeline --help` / `indexer.ingest_files --help` start;
+    `--once` with no settings exits with "QDRANT_URL must be set".
+  - Crawler settings import: `ROBOTSTXT_OBEY True`, `DOWNLOAD_DELAY 1.0`,
+    `CONCURRENT_REQUESTS_PER_DOMAIN 1`, AutoThrottle on.
+  - Not run: any request to the live Vlincta gateway or Qdrant; a crawl;
+    `docker compose config` (Docker not checked); `npm run lint` (still has
+    no flat config, 8.6).
+- **Open:**
+  - 10.11 (owner): set the new names in Vercel Production and host `.env`
+    files, then remove the legacy fallbacks.
+  - 8.1, 8.2 rotation, D9 password protection, D11 previews (owner).
+  - D2/D6: Scaleway server; until `QDRANT_COLLECTION` and `EMBED_DIMENSIONS`
+    point at a 1,024-dim collection built with Vlincta's model, production
+    keeps using the old collection and NVIDIA settings.
+  - 9.4 live check; M11 indexing; 4.2/4.3 hash-based change detection.
+  - `crawler/.venv` on this Mac is broken (its Python link is missing).
+
 ### 2026-12-01 — Progress record and engineering plan (none: process)
 
 - **Commit:** uncommitted

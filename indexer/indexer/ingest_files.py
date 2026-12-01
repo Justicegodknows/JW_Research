@@ -1,11 +1,11 @@
 """Ingest EPUB + PDF publications into Qdrant via the existing indexer stack.
 
-Usage:
-    cd /home/admin/Documents/JW_Research        # project root
+Usage (from the indexer/ directory):
+    cd indexer
     # put .pdf / .epub files in indexer/data/books/
     python -m indexer.ingest_files
     # options:
-    python -m indexer.ingest_files --books-dir indexer/data/books --batch-size 16 \
+    python -m indexer.ingest_files --books-dir data/books --batch-size 128 \
         --max-chars 1200 --overlap-chars 150
 
 Reuses your existing code:
@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import os
 import re
 import uuid
 from pathlib import Path
@@ -32,6 +31,10 @@ from dotenv import load_dotenv
 from .chunker import Chunk
 from .embedder import EmbeddingClient
 from .pipeline import ensure_collection, upsert_chunks
+from .settings import qdrant_collection, require
+
+# indexer/data/books, wherever the command is run from.
+DEFAULT_BOOKS_DIR = Path(__file__).resolve().parents[1] / "data" / "books"
 
 # A stable namespace so re-ingesting the same file updates (not duplicates) points.
 _NS = uuid.UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
@@ -162,16 +165,15 @@ def main() -> None:
     """Main CLI entrypoint."""
     load_dotenv()
     ap = argparse.ArgumentParser(description="Ingest EPUB/PDF books into Qdrant")
-    ap.add_argument("--books-dir", default="indexer/data/books")
-    ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument("--books-dir", default=str(DEFAULT_BOOKS_DIR))
+    ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--max-chars", type=int, default=1200)
     ap.add_argument("--overlap-chars", type=int, default=150)
     args = ap.parse_args()
 
-    qdrant_url = os.getenv("QDRANT_URL")
-    if not qdrant_url:
-        raise SystemExit("QDRANT_URL must be set")
-    qdrant_key = os.getenv("QDRANT_API_KEY")
+    qdrant_url = require("QDRANT_URL")
+    qdrant_key = require("QDRANT_API_KEY")
+    qdrant_collection()  # fail before any embedding is paid for
 
     books_dir = Path(args.books_dir)
     if not books_dir.exists():
