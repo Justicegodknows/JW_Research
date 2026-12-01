@@ -31,6 +31,53 @@ Rules:
 
 ## Entries
 
+### 2026-12-01 — Production switched to Vlincta and jw_research_v2; Qdrant key on; answer prompt fixed (M5, M8.1, M9, M10, M11.2)
+
+- **Commit:** see branch `answer-prompt-and-switchover` (after PRs #5 and #6)
+- **Built / changed:**
+  - Book rebuild finished: 256 books, 61,101 chunks in `jw_research_v2`
+    (1,024 dims, Cosine), none skipped. About 760 fewer chunks than the old
+    collection's 61,864 with the same chunk settings; cause not checked.
+  - Vercel Production (owner, via `vercel env add`): `EMBED_URL`,
+    `EMBED_MODEL=openai/qwen3-embedding-8b`, `EMBED_DIMENSIONS=1024`,
+    `QDRANT_COLLECTION=jw_research_v2` (old value removed from Production
+    only; Preview still has it), `QDRANT_API_KEY`; with `LLM_URL`,
+    `LLM_MODEL=vlincta/auto`, `LLM_API_KEY`, `EMBED_API_KEY` from earlier.
+    Redeployed; theocracy.me serves the PR #6 chat screen.
+  - `infra/run-qdrant-dgx.sh` run on the DGX: `qdrant` recreated with the API
+    key, ports on 127.0.0.1; the previous container is kept as
+    `qdrant-old-20261201204847`.
+  - System prompt (`web/lib/prompt-assembly.ts`): it told the model to
+    "search"/"browse" jw.org, but the app has no browsing, so answers acted
+    out browsing steps. Identity, mission and hard rules rewritten: no tools,
+    never narrate searching or fetching, point to jw.org for what the
+    publications lack; plain `[n]` citations (the old `[1: John 3:16]` form
+    was not turned into pills); no URLs; no "from your memory" fallback; call
+    the context "the publications". Answering principles and examples kept.
+- **Files:** `web/lib/prompt-assembly.ts`,
+  `web/lib/__tests__/prompt-assembly.test.ts`, `ENGINEERING_PLAN.md`,
+  `PROGRESS.md`.
+- **Verified:**
+  - Test search through Vlincta on `jw_research_v2`: two questions returned
+    relevant books/issues, scores 0.70–0.80.
+  - Production `POST /api/chat` after the switch: HTTP 200 with an answer.
+  - Qdrant: no key → 401, wrong key → 401, right key → 61,101 points green;
+    port 6333 not reachable on the LAN; production chat still answers.
+  - theocracy.me HTML carries the new chat screen's text.
+  - New prompt, on a local dev server wired to production services (live
+    ingest off): three questions answered with plain `[n]` citations, no
+    browsing narration, no URLs; the video request is pointed to jw.org.
+  - `cd web && npx tsc --noEmit -p .` → 0; `npx jest` → 27 passed, 4 skipped;
+    `npm run build` → 0 (run before the branch was recut onto main with #5).
+- **Open:**
+  - Answers show no sources until crawled pages are indexed: books are not
+    listed as sources (M5.1, M11).
+  - `vlincta/auto` chooses the model per question; pin `LLM_MODEL` if answer
+    style varies too much.
+  - 10.11: the DGX indexer `.env` still on old names; then drop fallbacks.
+  - Rotate the old keys (8.2); D9 password protection; D11 preview secrets
+    (Preview still holds `NVIDIA_*`, `QDRANT_*`, `BACKEND_*`).
+
 ### 2026-12-01 — Chat UI ported from vlincta-AI (M5)
 
 - **Commit:** see branch `vlincta-chat-ui`

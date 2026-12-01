@@ -1,4 +1,4 @@
-import { createAsyncLRUCache, buildPromptCacheKey, normalizePrompt } from "../prompt-assembly";
+import { buildPromptCacheKey, buildSystemPrompt, createAsyncLRUCache, normalizePrompt } from "../prompt-assembly";
 
 describe("prompt assembly cache", () => {
     it("normalizes prompt whitespace before hashing", () => {
@@ -54,5 +54,23 @@ describe("prompt assembly cache", () => {
 
         expect(refreshed).toBe("value-a-refreshed");
         expect(calls).toBe(2);
+    });
+});
+describe("system prompt", () => {
+    const prompt = buildSystemPrompt("[1] Example passage");
+
+    it("says the model cannot browse, so it does not act it out", () => {
+        expect(prompt).toContain("You cannot browse, search or open web pages, and you have no tools.");
+        expect(prompt).not.toMatch(/search the jw\.org website/i);
+        expect(prompt).not.toMatch(/browse only the jw\.org website/i);
+    });
+
+    it("asks for plain [n] citations, which the chat turns into pills", () => {
+        expect(prompt).not.toContain("[1: John 3:16]");
+        expect(prompt).toContain('"(John 3:16) [1]"');
+    });
+
+    it("ends with the retrieved context", () => {
+        expect(prompt.trimEnd().endsWith("<context>\n[1] Example passage\n</context>")).toBe(true);
     });
 });
