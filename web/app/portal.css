@@ -1,0 +1,69 @@
+/*
+  Portal-only rules (AC 4.8): the /app shell, composer, thread, settings.
+  Imported by globals.css after Tailwind, so `@utility` and `@apply` work here.
+  Tokens live in globals.css — do not redefine a token in this file. Landing
+  rules belong in landing.css.
+*/
+
+/*
+  Code blocks in the thread (highlight.js output). The grammar set is small and
+  registered in src/components/portal/chat/code-block.tsx; these are the token
+  colours, and they read the theme tokens so dark mode follows for free. No
+  highlight.js stylesheet is imported — that would paint its own background.
+*/
+.portal-code .hljs-comment,
+.portal-code .hljs-quote,
+.portal-code .hljs-meta {
+  color: var(--muted-foreground);
+}
+.portal-code .hljs-keyword,
+.portal-code .hljs-literal,
+.portal-code .hljs-selector-tag,
+.portal-code .hljs-doctag,
+.portal-code .hljs-built_in,
+.portal-code .hljs-type {
+  color: var(--primary-text);
+}
+.portal-code .hljs-string,
+.portal-code .hljs-regexp,
+.portal-code .hljs-addition,
+.portal-code .hljs-char {
+  color: var(--measured);
+}
+.portal-code .hljs-number,
+.portal-code .hljs-attr,
+.portal-code .hljs-attribute,
+.portal-code .hljs-variable,
+.portal-code .hljs-template-variable,
+.portal-code .hljs-symbol {
+  color: var(--modelled);
+}
+.portal-code .hljs-title,
+.portal-code .hljs-section,
+.portal-code .hljs-name {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.portal-code .hljs-deletion {
+  color: var(--destructive);
+}
+.portal-code .hljs-strong {
+  font-weight: 600;
+}
+/* Comments, quotes and emphasis italic in code blocks (03-components.md#message). */
+.portal-code .hljs-comment,
+.portal-code .hljs-quote,
+.portal-code .hljs-emphasis {
+  font-style: italic;
+}
+
+/* The composer textarea grows with its content up to a cap; the cap scrolls. */
+.portal-composer-input {
+  field-sizing: content;
+  max-height: 18rem;
+}
+
+/* Safe-area padding for the shell on phones with a home indicator. */
+.portal-safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
