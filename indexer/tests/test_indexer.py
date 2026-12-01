@@ -359,6 +359,20 @@ def test_relabel_targets_the_points_the_pipeline_wrote(monkeypatch, tmp_path: Pa
     assert sent[0][1] == {"operations": ops}
 
 
+def test_upsert_is_sent_in_slices(monkeypatch):
+    monkeypatch.setenv("QDRANT_COLLECTION", "jw_research_v2")
+    from indexer.chunker import Chunk
+
+    chunks = [Chunk(id=str(i), text="t", metadata={"url": "u"}) for i in range(600)]
+    sizes = []
+    monkeypatch.setattr(
+        pipeline.requests, "put",
+        lambda url, **kw: sizes.append(len(kw["json"]["points"])) or FakeResponse(200, {}),
+    )
+    pipeline.upsert_chunks("https://qdrant.example", "k", chunks, [[0.5]] * 600)
+    assert sizes == [256, 256, 88]
+
+
 # --- resumable runs and duplicate text (M11) ------------------------------
 
 

@@ -31,6 +31,35 @@ Rules:
 
 ## Entries
 
+### 2026-12-02 — Stored page labels corrected; crawl run restarted after an oversized upsert (M11)
+
+- **Commit:** see branch `fix/wol-page-labels` (after `37fc80d`)
+- **Built / changed:**
+  - With the owner's go-ahead, on `spark`: the checkout moved to
+    `fix/wol-page-labels`; snapshot
+    `jw_research_v2-5004309849363194-2026-12-01-22-59-42.snapshot` (708 MB);
+    `python -m indexer.relabel --stop-at-line 41604` set `title` and
+    `publication` on the points of the 41,604 pages indexed before the fix
+    (payload only, ~96 files/s, log `indexer/data/relabel.log`).
+  - Why the run stopped (both times): one `pc` page (2.9 MB of HTML) gives
+    2,196 chunks, and a batch always holds whole pages, so its upsert was
+    48 MB, over Qdrant's 32 MB request limit. `upsert_chunks` now sends at
+    most 256 points per request (`UPSERT_POINTS`).
+  - Correction to the previous entry: the boilerplate pages (`/wol/pref/`
+    etc.) cost little. Their text repeats, so the dedup skips it; the
+    sampled Preferences pages have no points.
+- **Files:** `indexer/indexer/pipeline.py`, `indexer/tests/test_indexer.py`,
+  `PROGRESS.md`.
+- **Verified:**
+  - `cd indexer && python -m pytest -q` → 24 passed (new: 600 points → 256, 256, 88).
+  - Scrolled points by URL after the backfill: state-log lines 3, 1,200 and
+    1,900 → "Exodus 38:16", "Hebrews 4:2", "1 Chronicles 9:42", each with
+    "New World Translation of the Holy Scriptures (Study Edition)".
+  - First restart (old upsert) failed with the 48 MB error above, now
+    logged with Qdrant's reason; second restart: see **Open**.
+- **Open:** watch `indexer/data/crawl_index.log` on `spark`. Merge PR #13 so
+  the DGX checkout can go back to `main`.
+
 ### 2026-12-01 — Real titles and publications for crawled pages (M3, M11)
 
 - **Commit:** see branch `fix/wol-page-labels`
