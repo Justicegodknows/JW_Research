@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from indexer import embedder as embedder_module
-from indexer import pipeline
+from indexer import pipeline, relabel
 from indexer.chunker import chunk_doc
 from indexer.embedder import EmbeddingClient
 from indexer.parser import parse_wol_html
@@ -215,6 +215,72 @@ def test_parse_and_chunk_synthetic_page():
         assert len(c.text) <= 160
 
 
+# --- page labels (title, publication) -------------------------------------
+# Synthetic markup shaped like wol.jw.org's; no crawled text.
+
+GENERIC_HEAD = "<head><title>Watchtower ONLINE LIBRARY</title></head>"
+PARA = "<p>A synthetic paragraph that is long enough to be kept as content.</p>"
+
+
+def test_document_page_takes_title_and_publication_from_the_nav_bar():
+    html = f"""<html>{GENERIC_HEAD}<body>
+    <div class="pubNavTitle"><ul>
+      <li class="resultsNavigationSelected documentLocation navPublications"><a>x99 1/1 p. 1</a></li>
+      <li class="resultDocumentPubTitle ellipsized">Sample Article Title</li></ul></div>
+    <div class="resultNavTitle"><ul>
+      <li class="resultsNavigationSelected"><span><span class="navContent">Sample Article Title</span></span></li>
+      <li class="resultDocumentPubTitle"><span><span class="navContent">Sample Magazine—1999</span></span></li>
+    </ul></div>
+    <article id="article" class="article document">{PARA}</article></body></html>"""
+    doc = parse_wol_html(html, "https://wol.jw.org/en/wol/d/r1/lp-e/1234567")
+    assert doc.title == "Sample Article Title"
+    assert doc.publication == "Sample Magazine—1999"
+
+
+def test_bible_chapter_takes_the_chapter_as_title():
+    html = f"""<html>{GENERIC_HEAD}<body>
+    <div class="pubNavTitle"><ul>
+      <li class="resultsNavigationSelected documentLocation navChapter"><a>Book 6</a></li>
+      <li class="resultDocumentPubTitle">Sample Bible Translation</li></ul></div>
+    <div class="resultNavTitle"><ul><li class="resultDocumentPubTitle">Sample Bible Translation</li></ul></div>
+    <article class="article bible">{PARA}</article></body></html>"""
+    doc = parse_wol_html(html, "https://wol.jw.org/en/wol/b/r1/lp-e/nwt/1/6")
+    assert doc.title == "Book 6"
+    assert doc.publication == "Sample Bible Translation"
+
+
+def test_citation_page_takes_labels_from_the_first_card():
+    html = f"""<html>{GENERIC_HEAD}<body><article class="article contentOnly">
+    <a class="cardContainer"><div class="cardTitleBlock">
+      <div class="cardLine1">Book 3:16</div><div class="cardLine2">First Translation</div></div></a>
+    <a class="cardContainer"><div class="cardTitleBlock">
+      <div class="cardLine1">Book 3:16</div><div class="cardLine2">Second Translation</div></div></a>
+    {PARA}</article></body></html>"""
+    doc = parse_wol_html(html, "https://wol.jw.org/en/wol/bc/r1/lp-e/1001/2")
+    assert doc.title == "Book 3:16"
+    assert doc.publication == "First Translation"
+
+
+def test_heading_wins_over_cards_and_their_publication_is_not_borrowed():
+    html = f"""<html><head><title>Similar Things — Watchtower ONLINE LIBRARY</title></head><body>
+    <article class="article similarmaterial"><h1>Similar Things</h1>
+    <div class="cardTitleBlock"><div class="cardLine1">Other Article</div>
+      <div class="cardLine2">Other Magazine—2001</div></div>{PARA}</article></body></html>"""
+    doc = parse_wol_html(html, "https://wol.jw.org/en/wol/sim/r1/lp-e/2020")
+    assert doc.title == "Similar Things"
+    assert doc.publication == ""
+
+
+def test_title_tag_loses_the_site_name_and_a_generic_one_is_empty():
+    page = "<html><head><title>{}</title></head><body><article>" + PARA + "</article></body></html>"
+    named = parse_wol_html(page.format("Topic Page — Watchtower ONLINE LIBRARY"), "https://wol.jw.org/en/wol/x")
+    assert named.title == "Topic Page"
+    generic = parse_wol_html(page.format("Watchtower ONLINE LIBRARY"), "https://wol.jw.org/en/wol/x/r1/lp-e/1101972151/1")
+    assert generic.title == ""
+    # The publication is never a URL id or "unknown".
+    assert generic.publication == ""
+
+
 # --- one-shot pipeline run (plan item 4.4) --------------------------------
 
 
@@ -251,6 +317,46 @@ def test_run_once_indexes_new_files_only(monkeypatch, tmp_path: Path):
     # A second run over unchanged files embeds nothing.
     assert pipeline.run_once(**args) == 0
     assert len(upserted) == count
+
+
+def test_relabel_targets_the_points_the_pipeline_wrote(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("QDRANT_COLLECTION", "jw_research_v2")
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    url = "https://wol.jw.org/en/wol/bc/r1/lp-e/1/2"
+    html = f"""<html>{GENERIC_HEAD}<body><article class="article contentOnly">
+    <div class="cardTitleBlock"><div class="cardLine1">Book 1:2</div>
+      <div class="cardLine2">Sample Translation</div></div>{PARA * 3}</article></body></html>"""
+    (raw / "a.json").write_text(json.dumps({"url": url, "html": html}))
+    upserted = []
+    monkeypatch.setattr(pipeline, "ensure_collection", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "upsert_chunks", lambda u, k, chunks, v: upserted.extend(chunks))
+
+    class FakeEmbed:
+        def embed(self, texts, batch_size):
+            return [[0.5] for _ in texts]
+
+    pipeline.run_once(
+        raw_dir=raw, state_path=tmp_path / "state.log", embed=FakeEmbed(),
+        qdrant_url="https://qdrant.example", qdrant_key="k",
+        batch_size=128, max_chars=1200, overlap_chars=150,
+    )
+    ops = relabel.relabel_operations([str(raw / "a.json"), str(raw / "missing.json")])
+    assert len(ops) == 1
+    op = ops[0]["set_payload"]
+    assert op["payload"] == {"title": "Book 1:2", "publication": "Sample Translation"}
+    must = op["filter"]["must"]
+    assert must[0]["has_id"] == [c.id for c in upserted]
+    assert must[1] == {"key": "url", "match": {"value": url}}
+
+    sent = []
+    monkeypatch.setattr(
+        relabel.requests, "post",
+        lambda endpoint, **kw: sent.append((endpoint, kw["json"])) or FakeResponse(200, {}),
+    )
+    relabel.apply_operations("https://qdrant.example", "k", ops)
+    assert sent[0][0] == "https://qdrant.example/collections/jw_research_v2/points/batch?wait=true"
+    assert sent[0][1] == {"operations": ops}
 
 
 # --- resumable runs and duplicate text (M11) ------------------------------

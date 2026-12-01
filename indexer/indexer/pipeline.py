@@ -80,7 +80,12 @@ def upsert_chunks(
         json=payload,
         timeout=120,
     )
-    r.raise_for_status()
+    if r.status_code >= 400:
+        # Qdrant says why it refused (e.g. a bad vector or invalid text); keep it in the log.
+        urls = sorted({c.metadata.get("url", "") for c in chunks})
+        raise RuntimeError(
+            f"Qdrant upsert HTTP {r.status_code}: {r.text[:1000]} (pages: {', '.join(urls[:20])})"
+        )
 
 
 def _read_state(path: Path) -> Set[str]:
