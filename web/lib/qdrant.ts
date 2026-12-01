@@ -12,10 +12,6 @@ export type Chunk = {
 
 const COLLECTION = process.env.QDRANT_COLLECTION || "jw_research";
 
-function isLocalUrl(url: string): boolean {
-  return url.includes("localhost") || url.includes("127.0.0.1");
-}
-
 export async function qdrantSearch(
   vector: number[],
   topK: number,
@@ -27,7 +23,6 @@ export async function qdrantSearch(
     throw new Error("QDRANT_URL must be set");
   }
 
-  const isLocal = isLocalUrl(base);
   const endpoint =
     base.replace(/\/$/, "") + "/collections/" + COLLECTION + "/points/search";
 
@@ -35,10 +30,7 @@ export async function qdrantSearch(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  // Only require API key for non-local connections
-  if (key || isLocal) {
-    if (key) headers["api-key"] = key;
-  }
+  if (key) headers["api-key"] = key;
 
   let res: Response;
   try {

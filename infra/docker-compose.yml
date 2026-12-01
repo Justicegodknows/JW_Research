@@ -66,18 +66,18 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
     command: >
-      sh -c "pip install -r crawler/requirements.txt && python -m crawler.scheduler --spider wol --interval-minutes 360 --limit 200"
+      sh -c "pip install -r crawler/requirements.txt && python -m crawler.scheduler --spider wol --interval-minutes 1440 --limit 200"
     restart: unless-stopped
 
   # Indexer: turns crawled HTML into chunks, embeddings, and upserts into Qdrant.
-  # Runs continuously and only processes NEW raw files.
+  # Runs continuously and only processes NEW raw files. It runs from
+  # /app/indexer so that `indexer` resolves to the inner package.
   indexer:
     image: python:3.11-slim
     container_name: jw_indexer
-    working_dir: /app
+    working_dir: /app/indexer
     depends_on:
       - qdrant
-      - embed
     volumes:
       - ../indexer:/app/indexer:ro
       - crawler_data:/app/crawler_data:ro
@@ -85,13 +85,14 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
       - QDRANT_URL=http://qdrant:6333
-      - NVIDIA_EMBED_URL=http://embed:8001
-      - NVIDIA_EMBED_MODEL=${NVIDIA_EMBED_MODEL:-NV-Embed-QA}
-      - NVIDIA_API_KEY=${DGX_API_KEY}
-      - QDRANT_API_KEY=${QDRANT_API_KEY}
-      - QDRANT_COLLECTION=jw_research
+      - EMBED_URL=${EMBED_URL:?set EMBED_URL}
+      - EMBED_MODEL=${EMBED_MODEL:?set EMBED_MODEL}
+      - EMBED_API_KEY=${EMBED_API_KEY:?set EMBED_API_KEY}
+      - EMBED_DIMENSIONS=${EMBED_DIMENSIONS:-1024}
+      - QDRANT_API_KEY=${QDRANT_API_KEY:?set QDRANT_API_KEY}
+      - QDRANT_COLLECTION=${QDRANT_COLLECTION:?set QDRANT_COLLECTION}
     command: >
-      sh -c "pip install -r indexer/requirements.txt && python -m indexer.pipeline --raw-dir /app/crawler_data/raw --state /app/state/indexer_state.json --poll-seconds 30 --batch-size 16"
+      sh -c "pip install -r requirements.txt && python -m indexer.pipeline --raw-dir /app/crawler_data/raw --state /app/state/indexer_state.json --poll-seconds 30 --batch-size 128"
     restart: unless-stopped
 
   cloudflared:

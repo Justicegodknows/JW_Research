@@ -5,6 +5,11 @@ import {
   type CoreMessage,
 } from "ai";
 import { buildPromptArtifacts, type ChatMessage } from "@/lib/prompt-assembly";
+import {
+  booleanSetting,
+  numberSetting,
+  requireSetting,
+} from "@/lib/env";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -59,25 +64,6 @@ function isTimeoutLikeError(err: unknown): boolean {
   );
 }
 
-function readBooleanEnv(name: string, defaultValue = false): boolean {
-  const rawValue = (process.env[name] || "").trim().toLowerCase();
-  if (!rawValue) {
-    return defaultValue;
-  }
-
-  return rawValue === "true" || rawValue === "1" || rawValue === "yes";
-}
-
-function readNumberEnv(name: string, defaultValue: number): number {
-  const rawValue = (process.env[name] || "").trim();
-  if (!rawValue) {
-    return defaultValue;
-  }
-
-  const parsed = Number(rawValue);
-  return Number.isFinite(parsed) ? parsed : defaultValue;
-}
-
 // Optional sampling settings: undefined when the env var is unset or empty,
 // so the field is left out of the request. OpenAI-compatible gateways that
 // refuse unknown fields by name (Vlincta's /openai/v1 refuses top_p,
@@ -93,20 +79,15 @@ function readOptionalNumberEnv(name: string): number | undefined {
 }
 
 function buildFallbackModel(
-  nvidia: ReturnType<typeof createOpenAI>,
+  provider: ReturnType<typeof createOpenAI>,
   fallbackModelId: string,
 ) {
-  const enableThinking = readBooleanEnv(
-    "NVIDIA_FALLBACK_ENABLE_THINKING",
-    true,
-  );
-  const reasoningBudget = readNumberEnv(
-    "NVIDIA_FALLBACK_REASONING_BUDGET",
-    16384,
-  );
+  const enableThinking = booleanSetting("LLM_FALLBACK_ENABLE_THINKING", true);
+  const reasoningBudget =
+    numberSetting("LLM_FALLBACK_REASONING_BUDGET") ?? 16384;
 
   return experimental_wrapLanguageModel({
-    model: nvidia(fallbackModelId),
+    model: provider(fallbackModelId),
     modelId: fallbackModelId,
     middleware: {
       transformParams: async ({ params }) => ({
@@ -127,92 +108,6 @@ function buildFallbackModel(
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as { messages: ChatMessage[] };
-    const backendUrl = (process.env.BACKEND_URL || "").trim();
-    const backendPath =
-      (process.env.BACKEND_CHAT_PATH || "/api/chat").trim() || "/api/chat";
-    const allowLocalFallback =
-      (process.env.BACKEND_ALLOW_LOCAL_FALLBACK || "true") === "true";
-    const proxyHop = req.headers.get("x-jw-proxy-hop") === "1";
-
-    // Optional production mode: forward chat traffic to an external backend
-    // (for example, a Cloudflare-routed backend) instead of running local RAG.
-    if (backendUrl && !proxyHop) {
-      const shouldProxy = true;
-
-      if (shouldProxy) {
-        const normalizedPath = backendPath.startsWith("/")
-          ? backendPath
-          : "/" + backendPath;
-        const target = backendUrl.replace(/\/$/, "") + normalizedPath;
-        const proxyTimeoutMs = Number(
-          process.env.BACKEND_PROXY_TIMEOUT_MS || "5000",
-        );
-        try {
-          const upstream = await fetch(target, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-jw-proxy-hop": "1",
-            },
-            body: JSON.stringify(body),
-            signal: AbortSignal.timeout(proxyTimeoutMs),
-          });
-
-          if (!upstream.ok) {
-            const shouldForceLocalFallback =
-              upstream.status === 404 || upstream.status === 405;
-            if (!allowLocalFallback && !shouldForceLocalFallback) {
-              const headers = new Headers(upstream.headers);
-              return new Response(upstream.body, {
-                status: upstream.status,
-                statusText: upstream.statusText,
-                headers,
-              });
-            }
-
-            const allow = upstream.headers.get("allow") || "";
-            console.warn(
-              "Proxy backend returned non-OK; falling back to local RAG.",
-              JSON.stringify({
-                status: upstream.status,
-                allow,
-                forced: shouldForceLocalFallback,
-              }),
-            );
-          } else {
-            const headers = new Headers(upstream.headers);
-            return new Response(upstream.body, {
-              status: upstream.status,
-              statusText: upstream.statusText,
-              headers,
-            });
-          }
-        } catch (proxyErr) {
-          const message =
-            proxyErr instanceof Error ? proxyErr.message : String(proxyErr);
-          const timeout = isTimeoutLikeError(proxyErr);
-          if (!allowLocalFallback) {
-            return Response.json(
-              {
-                error: "Proxy backend failed",
-                detail: message,
-                target,
-                hint: timeout
-                  ? "Proxy timeout to DGX backend. Verify Cloudflare Tunnel route and backend health."
-                  : "Proxy connection to DGX backend failed. Verify BACKEND_URL/BACKEND_CHAT_PATH and network reachability.",
-              },
-              { status: timeout ? 504 : 502 },
-            );
-          }
-
-          console.warn(
-            "Proxy backend request failed; falling back to local RAG.",
-            JSON.stringify({ target, message }),
-          );
-        }
-      }
-    }
-
     const messages = body.messages || [];
 
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
@@ -236,24 +131,16 @@ export async function POST(req: Request) {
       clearTimeout(preStreamTimer);
     }
 
-    // 4. Stream the answer via NVIDIA NIM (OpenAI-compatible).
-    const nvidia = createOpenAI({
-      baseURL:
-        process.env.NVIDIA_LLM_URL || "https://integrate.api.nvidia.com/v1",
-      apiKey: process.env.NVIDIA_API_KEY || "",
+    // Stream the answer from the OpenAI-compatible LLM endpoint (Vlincta's
+    // gateway in production).
+    const provider = createOpenAI({
+      baseURL: requireSetting("LLM_URL"),
+      apiKey: requireSetting("LLM_API_KEY"),
     });
 
-    const primaryModelId = (
-      process.env.NVIDIA_MODEL || "qwen/qwen3.5-397b-a17b"
-    ).trim();
-    const fallbackModelId = (
-      process.env.NVIDIA_FALLBACK_MODEL || "nvidia/nemotron-3-ultra-550b-a55b"
-    ).trim();
-    const useFallbackModel = readBooleanEnv("NVIDIA_USE_FALLBACK_MODEL", false);
-
-    const activeModel = useFallbackModel
-      ? buildFallbackModel(nvidia, fallbackModelId)
-      : nvidia(primaryModelId);
+    const activeModel = booleanSetting("LLM_USE_FALLBACK_MODEL", false)
+      ? buildFallbackModel(provider, requireSetting("LLM_FALLBACK_MODEL"))
+      : provider(requireSetting("LLM_MODEL"));
 
     const coreMessages: CoreMessage[] = messages.map((m) => ({
       role: m.role,
@@ -298,7 +185,7 @@ export async function POST(req: Request) {
         const timeout = isTimeoutLikeError(error);
         console.error("/api/chat stream error:", detail, error);
         return timeout
-          ? "Upstream LLM timed out. Verify NVIDIA_LLM_URL/NVIDIA_MODEL and network reachability."
+          ? "Upstream LLM timed out. Verify LLM_URL/LLM_MODEL and network reachability."
           : `LLM stream failed: ${detail}`;
       },
     });
@@ -329,8 +216,8 @@ export async function POST(req: Request) {
         error: "Chat backend failed",
         detail: message,
         hint: timeout
-          ? "Upstream service timeout. Verify NVIDIA_EMBED_URL/NVIDIA_EMBED_MODEL, QDRANT_URL, firewall allowlists, and timeout env vars."
-          : "Verify NVIDIA_EMBED_URL, NVIDIA_EMBED_MODEL, QDRANT_URL, and related service availability.",
+          ? "Upstream service timeout. Verify EMBED_URL/EMBED_MODEL, QDRANT_URL, firewall allowlists, and timeout env vars."
+          : "Verify EMBED_URL, EMBED_MODEL, QDRANT_URL, and related service availability.",
       },
       {
         status: timeout ? 504 : 500,

@@ -6,7 +6,37 @@
 //
 // So this helper does: fetch -> chunk -> embed -> upsert.
 
+import { createHash } from "crypto";
+
 import { embedQuery } from "./embed";
+
+// Namespace for live-ingest point ids. Fixed forever: changing it would give
+// already-ingested chunks new ids and duplicate them.
+const LIVE_POINT_NAMESPACE = "3f0f8a52-6c1e-5d0b-9a43-2f6f1c7e0b84";
+
+/**
+ * A deterministic UUIDv5 (RFC 9562) for chunk `index` of `url`. Qdrant only
+ * accepts unsigned integers or UUIDs as point ids, so re-ingesting a page
+ * overwrites its points instead of failing or duplicating them.
+ */
+export function livePointId(url: string, index: number): string {
+  const namespace = Buffer.from(LIVE_POINT_NAMESPACE.replace(/-/g, ""), "hex");
+  const hash = createHash("sha1")
+    .update(namespace)
+    .update(url + "#" + index, "utf8")
+    .digest();
+  const bytes = Buffer.from(hash.subarray(0, 16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x50; // version 5
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC 4122 variant
+  const hex = bytes.toString("hex");
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
+}
 
 const JW_HOSTS = new Set(["www.jw.org", "wol.jw.org"]);
 
@@ -83,10 +113,6 @@ function chunkText(text: string, maxChars = 1200, overlap = 150): string[] {
   return out;
 }
 
-function isLocalUrl(url: string): boolean {
-  return url.includes("localhost") || url.includes("127.0.0.1");
-}
-
 async function qdrantUpsert(
   points: Array<{ id: string; vector: number[]; payload: any }>,
 ) {
@@ -105,10 +131,7 @@ async function qdrantUpsert(
     "Content-Type": "application/json",
   };
   const key = process.env.QDRANT_API_KEY;
-  const isLocal = isLocalUrl(base);
-  if (key || isLocal) {
-    if (key) headers["api-key"] = key;
-  }
+  if (key) headers["api-key"] = key;
 
   const res = await fetch(endpoint, {
     method: "PUT",
@@ -164,8 +187,7 @@ export async function liveFetchAndIngest(
   const embedded = await Promise.all(
     selected.map(async (c, i) => {
       const vec = await embedQuery(c);
-      // Create deterministic ids from URL + chunk index.
-      const id = "live:" + Buffer.from(url + "#" + i).toString("base64");
+      const id = livePointId(url, i);
       return {
         id,
         vector: vec,

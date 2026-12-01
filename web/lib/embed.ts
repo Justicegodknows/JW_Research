@@ -1,62 +1,62 @@
-// Embeds text using an OpenAI-compatible embeddings endpoint.
-//
-// Supported:
-// - NVIDIA NIM (often base URL ends with /v1)
-// - TEI OpenAI-compatible server (commonly /v1/embeddings)
-// - vLLM OpenAI server (commonly /v1/embeddings)
+// Embeds text using an OpenAI-compatible embeddings endpoint (Vlincta's
+// gateway in production; NVIDIA NIM, TEI and vLLM speak the same protocol).
 //
 // This function is defensive about URL shapes because a common misconfig is
-// setting NVIDIA_EMBED_URL to include "/v1" while the server expects it, or
-// setting it without "/v1" while the code assumes it.
-function isLocalUrl(url: string): boolean {
-  return url.includes("localhost") || url.includes("127.0.0.1");
+// setting EMBED_URL to include "/v1" while the server expects it, or setting
+// it without "/v1" while the code assumes it.
+//
+// EMBED_DIMENSIONS, when set, is sent as `dimensions` and every returned
+// vector must have exactly that length (decision D1: 1,024).
+import { numberSetting, requireSetting } from "./env";
+
+export function embedDimensions(): number | undefined {
+  const dims = numberSetting("EMBED_DIMENSIONS");
+  if (dims === undefined) return undefined;
+  if (!Number.isInteger(dims) || dims <= 0) {
+    throw new Error("EMBED_DIMENSIONS must be a positive integer");
+  }
+  return dims;
 }
 
-export async function embedQuery(text: string): Promise<number[]> {
-  const base =
-    process.env.NVIDIA_EMBED_URL || "https://integrate.api.nvidia.com/v1";
-  const model = process.env.NVIDIA_EMBED_MODEL || "NV-Embed-QA";
-  const key = process.env.NVIDIA_API_KEY;
-  const timeoutMs = Number(process.env.NVIDIA_EMBED_TIMEOUT_MS || "15000");
-
-  // Allow empty API key for local development
-  if (!key && !isLocalUrl(base)) {
-    throw new Error("NVIDIA_API_KEY must be set");
-  }
-
-  // Try multiple endpoint variants to avoid 404s due to base URL differences.
+export function embeddingEndpoints(base: string): string[] {
   const trimmed = base.replace(/\/$/, "");
-  const isLocal = isLocalUrl(trimmed);
-
-  // For local TEI (Text Embeddings Inference), the base is just host:port
-  // For NVIDIA NIM or vLLM, base typically ends with /v1
   const noV1Base = trimmed.replace(/\/v1$/, "");
-  const candidates = Array.from(
+  return Array.from(
     new Set([
       // Host + /embeddings (works for TEI and some hosted gateways)
       noV1Base + "/embeddings",
       // Host + /v1/embeddings (OpenAI-compatible default)
       noV1Base + "/v1/embeddings",
-      // Preserve exact base shape with /embeddings for custom deployments
+      // Exact base shape + /embeddings, e.g. https://api.vlincta.com/openai/v1
       trimmed + "/embeddings",
     ]),
   );
+}
+
+export async function embedQuery(text: string): Promise<number[]> {
+  const base = requireSetting("EMBED_URL");
+  const model = requireSetting("EMBED_MODEL");
+  const key = requireSetting("EMBED_API_KEY");
+  const timeoutMs = numberSetting("EMBED_TIMEOUT_MS") ?? 15000;
+  const dimensions = embedDimensions();
+
+  const body: Record<string, unknown> = { model, input: [text] };
+  if (dimensions !== undefined) body.dimensions = dimensions;
+
+  // Try several endpoint shapes to avoid 404s due to base URL differences.
+  const candidates = embeddingEndpoints(base);
 
   let lastError: string | null = null;
   for (const endpoint of candidates) {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-    };
-    if (key) {
-      headers["Authorization"] = "Bearer " + key;
-    }
-
     let res: Response;
     try {
       res = await fetch(endpoint, {
         method: "POST",
-        headers,
-        body: JSON.stringify({ model, input: [text] }),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + key,
+        },
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
@@ -88,23 +88,29 @@ export async function embedQuery(text: string): Promise<number[]> {
         throw new Error("Embedding response missing data");
       }
       const sortedData = json.data.sort((a, b) => a.index - b.index);
-      return sortedData[0].embedding;
+      const vector = sortedData[0].embedding;
+      if (dimensions !== undefined && vector.length !== dimensions) {
+        throw new Error(
+          `Embedding has ${vector.length} dimensions; EMBED_DIMENSIONS is ${dimensions}`,
+        );
+      }
+      return vector;
     }
 
-    const body = await res.text();
+    const responseBody = await res.text();
     // If we got a 404, try the next candidate. Otherwise fail fast.
     if (res.status !== 404) {
       throw new Error(
         "Embedding request failed: " +
           res.status +
           " " +
-          body +
+          responseBody +
           " (endpoint: " +
           endpoint +
           ")",
       );
     }
-    lastError = body;
+    lastError = responseBody;
   }
 
   throw new Error(

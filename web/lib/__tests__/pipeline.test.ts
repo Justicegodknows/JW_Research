@@ -1,25 +1,33 @@
 /**
- * Integration tests for the retrieval pipeline
- * 
+ * Integration tests for the retrieval pipeline.
+ *
+ * The embedding and Qdrant tests call production services (there is only one
+ * environment, ENGINEERING_PLAN.md M10), so they run only when the production
+ * variables are present, e.g. after
+ * `vercel env pull --environment=production .env.local`, and are read-only.
+ *
  * Run with: npx jest lib/__tests__/pipeline.test.ts
- * Or: pnpm test
  */
 
-import { embedQuery } from "../embed";
+import { embedDimensions, embedQuery } from "../embed";
+import { setting } from "../env";
 import { qdrantSearch, type Chunk } from "../qdrant";
 import { mmrRerank } from "../mmr";
 import { liveFetchAndIngest } from "../liveIngest";
 
-// Mock environment variables for testing
-process.env.NVIDIA_API_KEY = process.env.NVIDIA_API_KEY || "test-key";
-process.env.NVIDIA_EMBED_URL = process.env.NVIDIA_EMBED_URL || "https://integrate.api.nvidia.com/v1";
-process.env.NVIDIA_EMBED_MODEL = process.env.NVIDIA_EMBED_MODEL || "NV-Embed-QA";
-process.env.QDRANT_URL = process.env.QDRANT_URL || "http://localhost:6333";
-process.env.QDRANT_COLLECTION = process.env.QDRANT_COLLECTION || "jw_research";
-process.env.QDRANT_API_KEY = process.env.QDRANT_API_KEY || "";
+const servicesConfigured =
+    Boolean(process.env.QDRANT_URL) && Boolean(setting("EMBED_API_KEY"));
+const describeServices = servicesConfigured ? describe : describe.skip;
+const testDims = (() => {
+    try {
+        return embedDimensions() ?? 1024;
+    } catch {
+        return 1024;
+    }
+})();
 
 describe("Retrieval Pipeline", () => {
-    describe("embedQuery", () => {
+    describeServices("embedQuery", () => {
         it("should generate valid embedding vector", async () => {
             const text = "What is the purpose of life?";
             const vector = await embedQuery(text);
@@ -40,10 +48,10 @@ describe("Retrieval Pipeline", () => {
         });
     });
 
-    describe("qdrantSearch", () => {
+    describeServices("qdrantSearch", () => {
         it("should return array of chunks", async () => {
             // Create a test vector (random but valid dimension)
-            const testVector = new Array(1024).fill(0).map(() => Math.random() * 2 - 1);
+            const testVector = new Array(testDims).fill(0).map(() => Math.random() * 2 - 1);
 
             const results = await qdrantSearch(testVector, 5);
 
@@ -52,7 +60,7 @@ describe("Retrieval Pipeline", () => {
         }, 30000);
 
         it("should include required fields in results", async () => {
-            const testVector = new Array(1024).fill(0).map(() => Math.random() * 2 - 1);
+            const testVector = new Array(testDims).fill(0).map(() => Math.random() * 2 - 1);
 
             try {
                 const results = await qdrantSearch(testVector, 1);
@@ -116,29 +124,9 @@ describe("Retrieval Pipeline", () => {
             expect(result.ingested).toBe(0);
         });
 
-        it("should accept valid JW URLs", async () => {
-            // This is a real URL but may return 0 if not article-like
-            const result = await liveFetchAndIngest("https://www.jw.org/en/");
-            // Either succeeds with chunks or gracefully returns 0
-            expect(result).toHaveProperty("ingested");
-            expect(typeof result.ingested).toBe("number");
-        }, 30000);
-
         it("should reject binary assets", async () => {
             const result = await liveFetchAndIngest("https://www.jw.org/en/file.pdf");
             expect(result.ingested).toBe(0);
-        });
-    });
-});
-
-// Utility test to verify all env variables are set
-describe("Environment Configuration", () => {
-    it("should have required environment variables", () => {
-        const required = ["NVIDIA_API_KEY"];
-
-        required.forEach((key) => {
-            // Just check the variable exists (value may be empty string)
-            expect(process.env).toHaveProperty(key);
         });
     });
 });
