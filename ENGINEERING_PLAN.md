@@ -62,9 +62,8 @@ Evidence:
 - `crawler/crawler/` contains re-export shims only.
 
 Remaining:
-- 2.1 Decide the crawl profile for recurring runs (see Open questions). For
-  incremental runs, restore politeness: `ROBOTSTXT_OBEY = True`,
-  `DOWNLOAD_DELAY ≥ 1`, AutoThrottle on.
+- 2.1 Crawl profile for recurring runs (decided, D7): polite, daily —
+  `ROBOTSTXT_OBEY = True`, `DOWNLOAD_DELAY ≥ 1`, AutoThrottle on.
 - 2.2 Either implement `--since` (skip pages whose stored `fetched_at`/
   `content_hash` is recent) or remove the flag.
 
@@ -369,27 +368,28 @@ environment.
 
 ### Variables and endpoints (`production`)
 
-Names stay as the code reads them today (renaming `NVIDIA_*` is optional, see
-Open questions). Values live only in Vercel and host `.env` files.
+Names below are as the code reads them today; they are to be renamed from
+`NVIDIA_*` to `LLM_*`/`EMBED_*` (decided, D8). Values live only in Vercel and
+host `.env` files.
 
 | Variable | Used by | Production value / endpoint |
 |---|---|---|
 | `NVIDIA_LLM_URL` | web | `https://api.vlincta.com/openai/v1` |
 | `NVIDIA_EMBED_URL` | web, indexer, ingest | `https://api.vlincta.com/openai/v1` |
 | `NVIDIA_API_KEY` | web, indexer, ingest | Vlincta API key (secret) |
-| `NVIDIA_MODEL` | web | Vlincta chat model id (open question) |
+| `NVIDIA_MODEL` | web | `vlincta/auto` (D4) |
 | `NVIDIA_EMBED_MODEL` | web, indexer, ingest | `openai/qwen3-embedding-8b` |
 | `NVIDIA_USE_FALLBACK_MODEL` | web | `false` (or unset); `NVIDIA_FALLBACK_MODEL` unset |
-| `QDRANT_URL` | web, indexer, ingest | the production Qdrant host (open question: `https://qdrant.theocracy.me` or a Hetzner/Scaleway server) |
+| `QDRANT_URL` | web, indexer, ingest | the Qdrant server on Scaleway (D2); URL to be set when the server exists |
 | `QDRANT_API_KEY` | web, indexer, ingest | Qdrant service key (secret, required) |
-| `QDRANT_COLLECTION` | web, indexer, ingest | one name, fixed by 9.1 (keep `jw_research` if 1,024 dims; otherwise a new name) |
+| `QDRANT_COLLECTION` | web, indexer, ingest | a new collection, e.g. `jw_research_v2`, 1,024 dims (D1, D3) |
 | `JW_LIVE_INGEST_ENABLED`, `JW_LIVE_INGEST_MAX_URLS`, `JW_LIVE_INGEST_MAX_CHUNKS`, `JW_LIVE_INGEST_TIMEOUT_MS`, `JW_USER_AGENT` | web | as tuned |
 | `JW_RETRIEVAL_TOP_K`, `JW_RETRIEVAL_FINAL_K`, `JW_RETRIEVAL_MMR_LAMBDA`, `JW_CONTEXT_BUDGET_CHARS` | web | as tuned |
 | `JW_PROMPT_CACHE_TTL_MS`, `JW_PROMPT_CACHE_MAX_ENTRIES` | web | defaults |
 | `JW_CHAT_TEMPERATURE` | web | as tuned |
 | `JW_CHAT_TOP_P`, `JW_CHAT_TOP_K`, `JW_CHAT_PRESENCE_PENALTY`, `JW_CHAT_FREQUENCY_PENALTY` | web | **unset** (Vlincta refuses them) |
 | `NVIDIA_EMBED_TIMEOUT_MS`, `QDRANT_TIMEOUT_MS`, `PRE_STREAM_TIMEOUT_MS` | web | defaults or tuned |
-| `BACKEND_URL`, `BACKEND_CHAT_PATH`, `BACKEND_ALLOW_LOCAL_FALLBACK`, `BACKEND_PROXY_TIMEOUT_MS` | web | **unset** — the proxy to a DGX backend is a second environment; remove it (10.6) unless the owner wants it |
+| `BACKEND_URL`, `BACKEND_CHAT_PATH`, `BACKEND_ALLOW_LOCAL_FALLBACK`, `BACKEND_PROXY_TIMEOUT_MS` | web | **removed** with proxy mode (D5, 10.6) |
 
 Deploy target: Vercel project built from `vercel.json` (`web/package.json`
 with `@vercel/next`), production branch `main`, the app's production domain.
@@ -415,8 +415,7 @@ with `@vercel/next`), production branch `main`, the app's production domain.
   `NVIDIA_EMBED_URL`, `NVIDIA_EMBED_MODEL`, `QDRANT_URL` or `QDRANT_API_KEY`
   is missing.
 - 10.6 `web/app/api/chat/route.ts` and `web/app/api/health/proxy/route.ts`:
-  remove proxy mode (`BACKEND_*`) or keep it explicitly as an option the
-  owner chose (Open questions).
+  remove proxy mode (`BACKEND_*`) (decided, D5).
 - 10.7 `web/lib/__tests__/pipeline.test.ts`: drop the `http://localhost:6333`
   default; require `QDRANT_URL`/`QDRANT_API_KEY` from the pulled production
   env and keep the test read-only.
@@ -494,25 +493,18 @@ curl -s -H "api-key: $QDRANT_API_KEY" "$QDRANT_URL/collections/$QDRANT_COLLECTIO
 
 ---
 
-## Open questions (not settled by the repo)
+## Decisions (formerly open questions, decided by the owner 2026-12-01)
 
-1. **Embedding dimension (9.1):** gateway `dimensions` support, client-side
-   truncation to 1,024, or a 4,096-dim collection?
-2. **Production Qdrant host:** keep `qdrant.theocracy.me` on the DGX via the
-   tunnel, or move to Hetzner/Scaleway (est. €10–60/month)? Determines
-   `QDRANT_URL` and whether `infra/docker-compose.yml` keeps `qdrant`.
-3. **Collection name:** keep `jw_research` (re-created) or a new name?
-4. **Chat model:** which Vlincta model id goes in `NVIDIA_MODEL`?
-5. **Proxy mode:** drop `BACKEND_URL` proxying to the DGX entirely?
-6. **Where the crawler and indexer run** in the single environment: the DGX
-   host (compose or systemd) or the Qdrant server?
-7. **Crawl profile:** keep the fast profile (`ROBOTSTXT_OBEY = False`, no
-   delay) or return to polite crawling for scheduled runs? How often?
-8. **Variable names:** keep `NVIDIA_*` names for a non-NVIDIA gateway, or
-   rename to `LLM_*`/`EMBED_*` (touches web, indexer, compose, docs)?
-9. **Access control:** should `/api/chat` be private (password, shared
-   secret, Vercel protection) rather than public with a rate limit?
-10. **Live ingest:** keep writing to the production collection at request
-    time once the crawl is indexed, or turn it off?
-11. **Vercel previews:** disable, or keep build-only previews with no
-    variables?
+| # | Question | Decision | Work it creates |
+|---|---|---|---|
+| D1 | Embedding dimension (9.1) | Vlincta's gateway accepts `dimensions`; JW_Research requests **1,024** | Add `dimensions` to `/openai/v1/embeddings` in `vlincta-AI` (its own AC row) before re-indexing; then send `dimensions: 1024` from `web/lib/embed.ts` and the indexer's `EmbeddingClient` |
+| D2 | Production Qdrant host | A **Scaleway** server (8 GB, e.g. DEV1-L) running the Qdrant Docker image, with an API key | Provision the server; set `QDRANT_URL`/`QDRANT_API_KEY`; retire `qdrant.theocracy.me` and the `qdrant` service in `infra/docker-compose.yml` after cut-over |
+| D3 | Collection name | A **new** collection (e.g. `jw_research_v2`); the old one serves until cut-over | Index into the new name, then switch `QDRANT_COLLECTION` in Vercel |
+| D4 | Chat model | **`vlincta/auto`** | Set the chat model variable in Vercel |
+| D5 | Proxy mode | **Remove** `BACKEND_*` proxying | 10.6 |
+| D6 | Where crawler and indexer run | On the **Scaleway server**, beside Qdrant, via Docker Compose | Move or re-crawl the raw pages there (`data/raw/` is 61 GB on the owner's Mac); compose file for crawler + indexer + qdrant |
+| D7 | Crawl profile | **Polite, daily**: obey robots.txt, ≥1 s delay, AutoThrottle | 2.1; daily schedule (systemd timer or compose scheduler with a 1,440-minute interval) |
+| D8 | Variable names | **Rename** `NVIDIA_*` to `LLM_*` / `EMBED_*` | Rename across web, indexer, compose, docs and Vercel in one change |
+| D9 | Access to `/api/chat` | **Vercel deployment protection** (password) on the whole site | Enable in Vercel; confirm the plan covers production domains |
+| D10 | Live ingest | **Keep**, and fix the point ids | Change `live:<base64>` ids in `web/lib/liveIngest.ts` to UUIDs (Qdrant rejects other strings) |
+| D11 | Vercel previews | **Build-only**, no secrets | Remove all API keys and Qdrant settings from Vercel's Preview environment |

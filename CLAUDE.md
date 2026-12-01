@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Before writing any code, read [`PROGRESS.md`](PROGRESS.md) (build log) and
 [`ENGINEERING_PLAN.md`](ENGINEERING_PLAN.md) (milestones, the single
-`production` environment, open questions). After every build, append a
+`production` environment, decisions). After every build, append a
 `PROGRESS.md` entry in the format at the top of that file.
 
 ## What this is
