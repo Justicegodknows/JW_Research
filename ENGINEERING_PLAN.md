@@ -95,6 +95,12 @@ Remaining:
   (edit only `indexer/indexer/`). **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
 - 3.2 Add a small pytest for `parse_wol_html` + `chunk_doc` on a saved fixture
   page that is synthetic or trimmed (no copyrighted text committed). **Done 2026-12-01** (PROGRESS: "Production settings and Vlincta embeddings").
+- 3.3 Real page labels. **Done in code 2026-12-01** (PROGRESS: "Real titles
+  and publications for crawled pages"): `parse_wol_html` reads wol.jw.org's
+  nav bar, the article's `h1` or the first citation card instead of the
+  generic `<title>` and a URL id. Stored points are corrected by
+  `python -m indexer.relabel` (payload only); see that entry for whether it
+  has run.
 
 Acceptance criteria: a fixture page yields ≥ 1 chunk, each ≤ max chars unless
 a single paragraph is longer, each with `url` and `paragraph_end`.
