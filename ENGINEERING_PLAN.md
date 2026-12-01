@@ -26,8 +26,8 @@ Last reviewed against the code: 2026-12-01.
 | M6 | Cloudflare Tunnel | Done, being retired by M9/M10 |
 | M7 | Scheduled crawl → re-index | Partly done |
 | M8 | Hardening (security, CI, tests, cleanup) | Partly done |
-| M9 | Move models to the Vlincta gateway | Partly done |
-| M10 | Single `production` environment | Partly done |
+| M9 | Move models to the Vlincta gateway | Done in production (2026-12-01) |
+| M10 | Single `production` environment | Partly done (Vercel on new names) |
 | M11 | Index the full crawl | Not started |
 
 Suggested order: **M8 security items (8.1–8.3) → M9 dimension decision →
@@ -255,7 +255,10 @@ open.
 
 Work items (security first):
 - 8.1 **Qdrant auth.** Production Qdrant answered an unauthenticated read.
-  **In progress 2026-12-01:** `infra/docker-compose.yml` now requires
+  **Done 2026-12-01:** the DGX `qdrant` container was recreated with the key
+  by `infra/run-qdrant-dgx.sh`; keyless and wrong-key requests get 401, the
+  ports listen on localhost only, and Vercel sends the key. Earlier note:
+  `infra/docker-compose.yml` now requires
   `QDRANT__SERVICE__API_KEY` (from `QDRANT_API_KEY` in `infra/.env`) and binds
   6333/6334 to localhost; the key is in the owner's macOS Keychain as
   `jw-qdrant-api-key`. Left: put it in the DGX's `infra/.env`, recreate the
@@ -342,7 +345,8 @@ Remaining:
 - 9.3 Remove `JW_CHAT_TOP_P`, `JW_CHAT_TOP_K`, `JW_CHAT_PRESENCE_PENALTY`,
   `JW_CHAT_FREQUENCY_PENALTY` from `web/.env.local` and from Vercel (owner).
 - 9.4 Live check: one chat request and one embedding request against the
-  gateway, record the result in PROGRESS.
+  gateway, record the result in PROGRESS. **Done 2026-12-01** (PROGRESS:
+  "Production switched to Vlincta and jw_research_v2").
 
 Acceptance criteria: `/api/chat` streams an answer using the Vlincta chat
 model; `embedQuery` returns vectors of the collection's dimension; the
@@ -454,6 +458,9 @@ with `@vercel/next`), production branch `main`, the app's production domain.
   pull` cannot download them; local runs read the key from the macOS Keychain
   item `vlincta-api-key`). Switch chat by adding `LLM_URL` and `LLM_MODEL`;
   switch embeddings only together with the new 1,024-dim collection (D3).
+  **Vercel done 2026-12-01:** Production has `LLM_*`, `EMBED_*`,
+  `QDRANT_API_KEY` and `QDRANT_COLLECTION=jw_research_v2`. Left: the DGX
+  indexer's `.env`, then delete the legacy fallbacks.
 - 10.9 Docs: rewrite `ENVIRONMENT.md` around the table above; remove "Local
   Development" sections from `AGENTS.md`, `README.md`, `web/README.md`,
   `DEPLOYMENT.md`, `DEPLOYMENT_CHECKLIST.md`, `QUICK_REFERENCE.md`,
@@ -503,7 +510,9 @@ Remaining:
   (another session estimated about €67 for one full embedding pass); confirm
   the Qdrant server size (RAM for ~N chunks × dims × 4 bytes, or use on-disk
   vectors / scalar quantisation).
-- 11.2 Snapshot, then re-embed the 256 books with the new model.
+- 11.2 Snapshot, then re-embed the 256 books with the new model. **Done
+  2026-12-01:** 61,101 chunks in `jw_research_v2` (1,024 dims), snapshot of
+  `jw_research` taken first.
 - 11.3 Run the pipeline over `data/raw/` in resumable batches (state file
   persisted), with progress logged to `logs/` and a PROGRESS entry per batch
   day.
