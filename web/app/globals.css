@@ -1,181 +1,159 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/*
+  Vlincta — the stylesheet (ADR 0054, D-363).
+
+  Every colour, size, radius, face and duration the app reads is a token in
+  design/tokens/tokens.json, built by `make tokens` into
+  src/styles/tokens.generated.css (light on :root, dark under .dark). This file
+  declares no value of its own: it imports Tailwind and the generated theme,
+  maps the token names onto Tailwind's utilities, and holds the few base rules.
+  A number that appears here and not in the token file is a mistake here.
+
+  Theme rule: light first. Dark is an explicit choice, applied by the no-flash
+  inline script in src/app/layout.tsx as BOTH `.dark` and `data-theme="dark"`
+  on <html> before first paint; `prefers-color-scheme` is honoured only when
+  the stored mode is "system" (src/lib/theme.ts).
+
+  AC 4.7 / 4.40: src/lib/contrast.test.ts reads the generated file's two blocks
+  and asserts WCAG AA on every pair the token file declares, in both themes —
+  the same pairs the build refuses to write without.
+*/
+@import "tailwindcss";
+@import "./motion.css";
+@import "./portal.css";
+@import "../styles/tokens.generated.css";
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+/* The token names, as Tailwind utilities: `bg-background`, `text-muted-foreground`, `rounded-card`, `shadow-overlay`, … */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-green: var(--green);
+  --color-green-bright: var(--green-bright);
+  --color-measured: var(--measured);
+  --color-modelled: var(--modelled);
+  --color-tertiary: var(--tertiary);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-segment: var(--segment);
+  --color-running: var(--running);
+  --color-scrim: var(--scrim);
+
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-300: var(--brand-300);
+  --color-brand-400: var(--brand-400);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-800: var(--brand-800);
+  --color-brand-900: var(--brand-900);
+  --color-brand-950: var(--brand-950);
+
+  /* Three shadow recipes and no others: a resting card, anything that floats, the chosen segment. */
+  --shadow-card: var(--shadow-card);
+  --shadow-overlay: var(--shadow-overlay);
+  --shadow-segment: var(--shadow-segment);
+
+  /* control 10 · card 14 · modal 18 · pill. The derived Tailwind scale follows the control radius. */
+  --radius-card: var(--radius-card);
+  --radius-modal: var(--radius-modal);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+}
+
+/*
+  Names Tailwind needs declared to mint the utilities (`h-control`, `w-rail`,
+  `text-meta`, `font-sans`, …). The values are the generated theme's, which
+  wins at runtime; they are repeated here only because a utility cannot be
+  minted from a variable Tailwind has not seen.
+*/
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-display: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+
+  --spacing-touch: 44px;
+  --spacing-control: 36px;
+  --spacing-control-sm: 30px;
+  --spacing-control-lg: 40px;
+  --spacing-tab: 30px;
+  --spacing-sidebar: 272px;
+  --spacing-rail: 56px;
+  --spacing-header: 52px;
+
+  --container-content: 960px;
+
+  --text-micro: 11px;
+  --text-micro--line-height: 16px;
+  --text-small: 12px;
+  --text-small--line-height: 16px;
+  --text-meta: 13px;
+  --text-meta--line-height: 18px;
+  --text-ui: 14px;
+  --text-ui--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-lead: 17px;
+  --text-lead--line-height: 26px;
+  --text-h3: 20px;
+  --text-h3--line-height: 28px;
+  --text-h2: 24px;
+  --text-h2--line-height: 32px;
+  --text-h1: 30px;
+  --text-h1--line-height: 36px;
+  --text-display: 38px;
+  --text-display--line-height: 44px;
+  --text-mega: 120px;
+  --text-mega--line-height: 120px;
+  /* Older names a few components still compose; the same values. */
+  --text-nav: 14px;
+  --text-nav--line-height: 20px;
+  --text-section: 15px;
+  --text-section--line-height: 22px;
+  --text-greeting: 30px;
+  --text-greeting--line-height: 36px;
+}
 
 @layer base {
-  :root {
-    /* Base colors - Enhanced contrast */
-    --background: 240 10% 4%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 6%;
-    --card-foreground: 0 0% 98%;
-
-    /* Muted - Refined saturation */
-    --muted: 240 5% 20%;
-    --muted-foreground: 240 5% 60%;
-
-    /* Primary - Rich dark for text */
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 10% 4%;
-
-    /* Accent - Warm amber/gold for JW Library theme */
-    --accent: 38 92% 50%;
-    --accent-foreground: 240 10% 4%;
-
-    /* Border - Subtle definition */
-    --border: 240 4% 18%;
-    --input: 240 4% 18%;
-    --ring: 38 92% 50%;
-
-    /* Radius */
-    --radius: 0.6rem;
+  * {
+    border-color: var(--border);
   }
-
-  /* Scrollbar styling */
   html {
-    scrollbar-width: thin;
-    scrollbar-color: hsl(240 4% 18%) transparent;
+    height: 100%;
   }
-
-  html::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  html::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  html::-webkit-scrollbar-thumb {
-    background: hsl(240 4% 18%);
-    border-radius: 3px;
-  }
-
-  html::-webkit-scrollbar-thumb:hover {
-    background: hsl(240 4% 28%);
-  }
-
   body {
-    background: radial-gradient(ellipse at top, hsl(240 10% 8%) 0%, hsl(240 10% 4%) 50%);
-    color: hsl(var(--foreground));
-    font-feature-settings: "rlig" 1, "calt" 1;
-    min-height: 100vh;
+    min-height: 100%;
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
   }
-}
-
-@layer components {
-
-  /* Glass effect utility */
-  .glass {
-    background: hsl(var(--card) / 0.8);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid hsl(var(--border) / 0.5);
-  }
-
-  /* Glow effect for focus states */
-  .glow {
-    box-shadow: 0 0 20px hsl(var(--accent) / 0.3);
-  }
-
-  /* Gradient text utility */
-  .gradient-text {
-    background: linear-gradient(135deg, hsl(var(--accent)) 0%, hsl(38 95% 65%) 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-}
-
-@layer utilities {
-
-  /* Animation keyframes */
-  @keyframes slide-up {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @keyframes slide-down {
-    from {
-      opacity: 0;
-      transform: translateY(-10px);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-
-    to {
-      opacity: 1;
-    }
-  }
-
-  @keyframes pulse-glow {
-
-    0%,
-    100% {
-      box-shadow: 0 0 10px hsl(var(--accent) / 0.2);
-    }
-
-    50% {
-      box-shadow: 0 0 20px hsl(var(--accent) / 0.4);
-    }
-  }
-
-  /* Animation utilities */
-  .animate-slide-up {
-    animation: slide-up 0.3s ease-out forwards;
-  }
-
-  .animate-slide-down {
-    animation: slide-down 0.3s ease-out forwards;
-  }
-
-  .animate-fade-in {
-    animation: fade-in 0.2s ease-out forwards;
-  }
-
-  .animate-pulse-glow {
-    animation: pulse-glow 2s ease-in-out infinite;
-  }
-
-  /* Stagger delays */
-  .delay-75 {
-    animation-delay: 75ms;
-  }
-
-  .delay-150 {
-    animation-delay: 150ms;
-  }
-
-  .delay-225 {
-    animation-delay: 225ms;
-  }
-
-  .delay-300 {
-    animation-delay: 300ms;
-  }
-
-  /* Smooth transitions */
-  .transition-smooth {
-    transition: all 0.2s ease-out;
-  }
-
-  .transition-glow {
-    transition: box-shadow 0.2s ease-out, transform 0.2s ease-out;
+  /* Accent text uses the darker token, never the fill (accessibility guardrail). */
+  .text-primary {
+    color: var(--primary-text);
   }
 }

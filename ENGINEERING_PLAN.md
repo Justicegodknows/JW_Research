@@ -166,6 +166,11 @@ Evidence:
   (Playwright).
 
 Remaining:
+- 5.0 **UI ported from vlincta-AI, 2026-12-01:** the chat screen copies
+  Vlincta's chat interface (Tailwind 4 tokens, Geist, side bar, header,
+  thread, composer); citations are pills with a hover card, and the latest
+  answer's sources are in a right-hand panel from `lg` up and under the
+  answer below it. See PROGRESS "Chat UI ported from vlincta-AI".
 - 5.1 Book chunks feed the context but are not shown as sources; decide
   whether to list them (title + file) in the sources panel.
 - 5.2 Citations show URL but not paragraph number although `paragraph_end` is

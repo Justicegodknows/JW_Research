@@ -31,6 +31,50 @@ Rules:
 
 ## Entries
 
+### 2026-12-01 — Chat UI ported from vlincta-AI (M5)
+
+- **Commit:** see branch `vlincta-chat-ui`
+- **Built / changed:**
+  - The chat screen now copies vlincta-AI's chat interface: 272 px side bar,
+    52 px header with the light/dark/system control, the 960 px conversation
+    column, the user bubble and the assistant turn (round brand avatar, name,
+    "AI-generated" pill, Markdown, typing caret, copy/regenerate), the card
+    composer with send/stop, starter cards and the AI notice. Vlincta's mark is
+    used; the wordmark reads "JW Research".
+  - `web/` moved from Tailwind 3 to Tailwind 4; Vlincta's token, motion and
+    portal stylesheets, `lib/ui/tokens.ts`, `lib/theme.ts`, Geist fonts, code
+    highlighting and Markdown renderer copied. Vlincta's chat has no
+    citations: `[n]` now renders as a pill with an overlay card, and sources
+    are in a right panel built on Vlincta's activity panel (`lg`+) or under
+    the answer.
+  - Fixed: `cn` dropped Vlincta's custom text sizes (e.g. `text-h1`) next to a
+    text colour; all sizes are now registered with tailwind-merge (test added).
+  - Fixed: Retry after a failed request added the question twice; it now
+    resends the existing one.
+  - Old `components/{citation-marker,sources-panel}.tsx`,
+    `components/ui/textarea.tsx`, `tailwind.config.ts` and
+    `tailwindcss-animate` removed.
+- **Files:** `web/app/{page,layout}.tsx`, `web/app/{globals,motion,portal}.css`,
+  `web/styles/tokens.generated.css`, `web/postcss.config.mjs`,
+  `web/lib/{utils,theme,fonts,copy-text}.ts`, `web/lib/ui/tokens.ts`,
+  `web/components/portal/**`, `web/components/brand/mark-geometry.generated.ts`,
+  `web/components/ui/{button,wordmark}.tsx`, `web/package.json`,
+  `web/package-lock.json`, `web/tests/chat-ui.spec.ts`,
+  `web/lib/__tests__/utils.test.ts`, `CLAUDE.md`, `ENGINEERING_PLAN.md`.
+- **Verified:**
+  - `cd web && npx tsc --noEmit -p .` → exit 0; `npm run build` → exit 0.
+  - `cd web && npx jest` → all unit tests pass (production tests skipped).
+  - `cd web && npx playwright test tests/chat-ui.spec.ts --project=chromium`
+    → 10 passed.
+  - In the browser (dev server, `/api/chat` replaced in the page by a canned
+    streamed answer): new chat and conversation at 1440 px and 375 px, light
+    and dark, citation hover card, sources panel, error card and Retry.
+  - Not compared pixel-for-pixel with a running Vlincta (its app needs a
+    sign-in); compared against its source and token values.
+- **Open:** production chat still fails until the embedding switch-over in
+  PR #5's steps; Vlincta's model picker, attachments, history list and
+  resizable panels are not ported.
+
 ### 2026-12-01 — Switch settings groups only with their URL; Vlincta keys in Vercel (M10, 10.11)
 
 - **Commit:** see branch `build-vlincta-production` (PR #4)
