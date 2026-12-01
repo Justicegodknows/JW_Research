@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from typing import Iterable, List
 
 import requests
@@ -7,12 +8,24 @@ import requests
 from .settings import embed_dimensions, setting
 
 
+#: Statuses worth retrying: rate limits and gateway or provider timeouts.
+RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+
 class EmbeddingClient:
     """OpenAI-compatible embeddings (Vlincta's gateway in production).
 
     When `EMBED_DIMENSIONS` is set (or `dimensions` is passed), it is sent with
     every request and each returned vector must have exactly that length.
+
+    A call that fails with a timeout, a rate limit or a 5xx is retried with
+    exponential backoff (`retries` times). If it still fails and holds more
+    than one text, the batch is split in half and each half is sent on its
+    own, so one oversized batch cannot stop a long run.
     """
+
+    retries = 4
+    backoff_seconds = 2.0
 
     def __init__(
         self,
@@ -59,6 +72,27 @@ class EmbeddingClient:
         return list(dict.fromkeys(candidates))
 
     def _embed_batch(self, texts: List[str]) -> List[List[float]]:
+        try:
+            return self._embed_with_retries(texts)
+        except TransientEmbeddingError:
+            if len(texts) == 1:
+                raise
+            half = len(texts) // 2
+            return self._embed_batch(texts[:half]) + self._embed_batch(texts[half:])
+
+    def _embed_with_retries(self, texts: List[str]) -> List[List[float]]:
+        delay = self.backoff_seconds
+        for attempt in range(self.retries + 1):
+            try:
+                return self._post(texts)
+            except TransientEmbeddingError:
+                if attempt == self.retries:
+                    raise
+                time.sleep(delay)
+                delay *= 2
+        raise AssertionError("unreachable")
+
+    def _post(self, texts: List[str]) -> List[List[float]]:
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {self.api_key}",
@@ -70,8 +104,13 @@ class EmbeddingClient:
         candidates = self.endpoints()
         last_404_body: str | None = None
         for endpoint in candidates:
-            resp = requests.post(endpoint, headers=headers, json=body, timeout=120)
+            try:
+                resp = requests.post(endpoint, headers=headers, json=body, timeout=120)
+            except (requests.Timeout, requests.ConnectionError) as error:
+                raise TransientEmbeddingError(f"{type(error).__name__} from {endpoint}") from error
 
+            if resp.status_code in RETRY_STATUSES:
+                raise TransientEmbeddingError(f"HTTP {resp.status_code} from {endpoint}")
             if resp.status_code == 404:
                 last_404_body = resp.text
                 continue
@@ -100,3 +139,7 @@ class EmbeddingClient:
             + ", ".join(candidates)
             + ")"
         )
+
+
+class TransientEmbeddingError(RuntimeError):
+    """A failure worth retrying: a timeout, a rate limit or a 5xx."""

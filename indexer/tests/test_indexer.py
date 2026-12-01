@@ -163,6 +163,43 @@ def test_rejects_wrong_width(monkeypatch):
         EmbeddingClient().embed(["x"])
 
 
+def test_retries_then_splits_a_batch_that_keeps_timing_out(monkeypatch):
+    configure_embed(monkeypatch)
+    sizes = []
+
+    def fake_post(url, headers, json, timeout):
+        n = len(json["input"])
+        sizes.append(n)
+        if n > 2:
+            return FakeResponse(504, text="Gateway Timeout")
+        return FakeResponse(200, {"data": [{"index": i, "embedding": [1.0]} for i in range(n)]})
+
+    monkeypatch.setattr(embedder_module.requests, "post", fake_post)
+    monkeypatch.setattr(embedder_module.time, "sleep", lambda s: None)
+    client = EmbeddingClient()
+    client.retries = 1
+
+    vectors = client.embed([f"t{i}" for i in range(4)], batch_size=4)
+
+    assert len(vectors) == 4
+    # Two attempts at 4 texts, then the two halves of 2.
+    assert sizes == [4, 4, 2, 2]
+
+
+def test_gives_up_on_a_single_text_after_retries(monkeypatch):
+    configure_embed(monkeypatch)
+    monkeypatch.setattr(
+        embedder_module.requests,
+        "post",
+        lambda url, headers, json, timeout: FakeResponse(429, text="slow down"),
+    )
+    monkeypatch.setattr(embedder_module.time, "sleep", lambda s: None)
+    client = EmbeddingClient()
+    client.retries = 2
+    with pytest.raises(embedder_module.TransientEmbeddingError, match="HTTP 429"):
+        client.embed(["x"])
+
+
 # --- parse + chunk (plan item 3.2) ----------------------------------------
 
 

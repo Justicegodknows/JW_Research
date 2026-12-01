@@ -250,9 +250,13 @@ open.
 
 Work items (security first):
 - 8.1 **Qdrant auth.** Production Qdrant answered an unauthenticated read.
-  The `qdrant` service in `infra/docker-compose.yml` sets no
-  `QDRANT__SERVICE__API_KEY`; set it (and a read-only key if useful). All
-  three writers already send `api-key` when `QDRANT_API_KEY` is set.
+  **In progress 2026-12-01:** `infra/docker-compose.yml` now requires
+  `QDRANT__SERVICE__API_KEY` (from `QDRANT_API_KEY` in `infra/.env`) and binds
+  6333/6334 to localhost; the key is in the owner's macOS Keychain as
+  `jw-qdrant-api-key`. Left: put it in the DGX's `infra/.env`, recreate the
+  `qdrant` container, set `QDRANT_API_KEY` in Vercel Production, redeploy, and
+  check that a request without the key gets 401/403. All three writers
+  already send `api-key` when `QDRANT_API_KEY` is set.
 - 8.2 **Rotate keys.** Committed example files hold values that look like real
   keys: `web/.env.example` (`NVIDIA_API_KEY` twice, `QDRANT_API_KEY`),
   `indexer/.env.example` (`NVIDIA_API_KEY`), `infra/.env.example`
@@ -387,7 +391,7 @@ Names are `LLM_*`/`EMBED_*` (decision D8). The code still falls back to the old
 | `EMBED_API_KEY` | web, indexer, ingest | Vlincta API key (secret) |
 | `EMBED_MODEL` | web, indexer, ingest | `openai/qwen3-embedding-8b` |
 | `EMBED_DIMENSIONS` | web, indexer, ingest | `1024` (D1) |
-| `QDRANT_URL` | web, indexer, ingest | the Qdrant server on Scaleway (D2); URL to be set when the server exists |
+| `QDRANT_URL` | web, indexer, ingest | `https://qdrant.theocracy.me` (DGX via Cloudflare Tunnel, D2) |
 | `QDRANT_API_KEY` | web, indexer, ingest | Qdrant service key (secret; required by the indexer) |
 | `QDRANT_COLLECTION` | web, indexer, ingest | a new collection, e.g. `jw_research_v2`, 1,024 dims (D1, D3); required by the indexer |
 | `JW_LIVE_INGEST_ENABLED`, `JW_LIVE_INGEST_MAX_URLS`, `JW_LIVE_INGEST_MAX_CHUNKS`, `JW_LIVE_INGEST_TIMEOUT_MS`, `JW_USER_AGENT` | web | as tuned |
@@ -519,11 +523,11 @@ curl -s -H "api-key: $QDRANT_API_KEY" "$QDRANT_URL/collections/$QDRANT_COLLECTIO
 | # | Question | Decision | Work it creates |
 |---|---|---|---|
 | D1 | Embedding dimension (9.1) | Vlincta's gateway accepts `dimensions`; JW_Research requests **1,024** | Add `dimensions` to `/openai/v1/embeddings` in `vlincta-AI` (its own AC row) before re-indexing; then send `dimensions: 1024` from `web/lib/embed.ts` and the indexer's `EmbeddingClient` |
-| D2 | Production Qdrant host | A **Scaleway** server (8 GB, e.g. DEV1-L) running the Qdrant Docker image, with an API key | Provision the server; set `QDRANT_URL`/`QDRANT_API_KEY`; retire `qdrant.theocracy.me` and the `qdrant` service in `infra/docker-compose.yml` after cut-over |
+| D2 | Production Qdrant host | **Revised 2026-12-01: stays on the DGX** at `qdrant.theocracy.me` (Cloudflare Tunnel), with an API key; the Scaleway server is dropped. Fine for private use; for wide public use, revisit hosting and settle content licensing first | 8.1 (API key, ports on localhost); scheduled snapshots copied off the DGX; 6.1 (drop the `llm`/`embed` hostnames) |
 | D3 | Collection name | A **new** collection (e.g. `jw_research_v2`); the old one serves until cut-over | Index into the new name, then switch `QDRANT_COLLECTION` in Vercel |
 | D4 | Chat model | **`vlincta/auto`** | Set the chat model variable in Vercel |
 | D5 | Proxy mode | **Remove** `BACKEND_*` proxying | 10.6 |
-| D6 | Where crawler and indexer run | On the **Scaleway server**, beside Qdrant, via Docker Compose | Move or re-crawl the raw pages there (`data/raw/` is 61 GB on the owner's Mac); compose file for crawler + indexer + qdrant |
+| D6 | Where crawler and indexer run | **Revised 2026-12-01:** with Qdrant on the DGX, the compose `crawler` and `indexer` services run there too; one-off runs (e.g. the book rebuild) can run from the owner's Mac through the tunnel | Copy or re-crawl `data/raw/` (61 GB on the Mac) onto the DGX volume for M11, or run M11 from the Mac |
 | D7 | Crawl profile | **Polite, daily**: obey robots.txt, ≥1 s delay, AutoThrottle | 2.1; daily schedule (systemd timer or compose scheduler with a 1,440-minute interval) |
 | D8 | Variable names | **Rename** `NVIDIA_*` to `LLM_*` / `EMBED_*` | Rename across web, indexer, compose, docs and Vercel in one change |
 | D9 | Access to `/api/chat` | **Vercel deployment protection** (password) on the whole site | Enable in Vercel; confirm the plan covers production domains |
