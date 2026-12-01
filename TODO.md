@@ -1,3 +1,5 @@
+> **Superseded** by [`ENGINEERING_PLAN.md`](ENGINEERING_PLAN.md) (2026-12-01); kept for history only.
+
 # JW_Research Project TODOs
 
 ## Active Tasks

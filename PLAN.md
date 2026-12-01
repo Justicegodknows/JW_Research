@@ -1,3 +1,5 @@
+> **Superseded** by [`ENGINEERING_PLAN.md`](ENGINEERING_PLAN.md) (2026-12-01); kept for history only.
+
 # Project Plan
 
 Each milestone becomes a GitHub Issue and is delivered via a Pull Request.
