@@ -31,6 +31,44 @@ Rules:
 
 ## Entries
 
+### 2026-12-01 — Crawl indexing moved to the DGX (M11.3, D6)
+
+- **Commit:** see branch `crawl-on-dgx`
+- **Built / changed:**
+  - The DGX (`spark`) has the same crawl: 1,180,302 page files in
+    `~/Documents/JW_Research/data/raw`, same names as the Mac's.
+  - DGX repo fast-forwarded from `791999f` to `main` (`2dd792c`); the
+    hand-copied `infra/run-qdrant-dgx.sh`, identical to `main`'s, was removed
+    first so the pull could apply.
+  - The Mac run was stopped (SIGTERM) after 24,858 pages; its state log and
+    `.texts` fingerprints were copied to the DGX's `indexer/data/`.
+  - New `indexer/.env` on the DGX (mode 600, not in git): `EMBED_*` for
+    Vlincta (key from the owner's Keychain over SSH), `QDRANT_URL` =
+    `http://localhost:6333`, `QDRANT_API_KEY` (from `infra/.env`),
+    `QDRANT_COLLECTION=jw_research_v2`.
+  - The run continues on the DGX with `--workers 2`; the Mac can be off. It
+    first ran in `tmux` session `jw-index`; a Ctrl-c while attached stopped
+    it at 26,639 pages (nothing lost), so it was restarted at ~22:50 as a
+    process with no terminal (`setsid nohup`), which a Ctrl-c or a closed
+    window cannot reach.
+- **Files:** `ENGINEERING_PLAN.md`, `PROGRESS.md` (the rest is on the DGX,
+  outside git).
+- **Verified:**
+  - 595 sampled names (300 already-indexed pages plus every 4,000th file)
+    all exist on the DGX; both machines have 1,180,302 `.json` files.
+  - Copied state files match by SHA-1 on both machines.
+  - Local Qdrant with the key: HTTP 200.
+  - DGX run resumed at 1,155,444 pages left (= total − 24,858); state log
+    grew 24,858 → 25,659 in 90 s, no retries; first ETA ~32 h.
+- **Open:** check with
+  `ssh spark 'tail -1 ~/Documents/JW_Research/indexer/data/crawl_index.log'`
+  (or `tail -f` the same file; Ctrl-c then stops only `tail`). If it stops,
+  restart it on the DGX from `indexer/` with
+  `setsid nohup env PYTHONWARNINGS=ignore .venv/bin/python -m indexer.pipeline --once --raw-dir ../data/raw --state data/indexer_state_v2.log --batch-size 64 --workers 2 >> data/crawl_index.log 2>&1 < /dev/null &`
+  (it resumes). When it
+  ends: point count, sources in answers (M5.1), retrieval tuning (M5.3),
+  snapshot.
+
 ### 2026-12-01 — Indexing the crawled pages started (M11.1, M11.3)
 
 - **Commit:** see branch `index-crawl`

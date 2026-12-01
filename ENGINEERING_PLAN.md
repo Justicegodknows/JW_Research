@@ -518,8 +518,9 @@ Remaining:
 - 11.2 Snapshot, then re-embed the 256 books with the new model. **Done
   2026-12-01:** 61,101 chunks in `jw_research_v2` (1,024 dims), snapshot of
   `jw_research` taken first.
-- 11.3 **Running since 2026-12-01** from the owner's Mac (`indexer/data/run_crawl_index.sh --workers 2`,
-  log `indexer/data/crawl_index.log`, ~34–44 h). Run the pipeline over `data/raw/` in resumable batches (state file
+- 11.3 **Running since 2026-12-01**, moved from the owner's Mac to the DGX at
+  22:42 CET: a detached process on `spark` (`setsid nohup`), settings in the
+  DGX's `indexer/.env`, log `indexer/data/crawl_index.log` there, ~32–45 h. Run the pipeline over `data/raw/` in resumable batches (state file
   persisted), with progress logged to `logs/` and a PROGRESS entry per batch
   day.
 - 11.4 Spot-check retrieval quality (M5.3).
