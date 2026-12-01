@@ -31,6 +31,46 @@ Rules:
 
 ## Entries
 
+### 2026-12-01 — Indexing the crawled pages started (M11.1, M11.3)
+
+- **Commit:** see branch `index-crawl`
+- **Built / changed:**
+  - `indexer/indexer/pipeline.py`: the state file is now an append-only log;
+    a page is logged only once all its chunks are stored, so a stopped run
+    resumes without re-embedding (the old JSON-list state is still read).
+    Chunk text is fingerprinted (`<state>.texts`) and repeated text across
+    URLs is embedded once. New flags: `--dry-run`, `--sample-every`,
+    `--max-files`, `--progress-seconds`, `--workers` (parallel embedding
+    calls, recorded strictly in order). Progress lines show rate and ETA.
+  - `indexer/indexer/embedder.py`: each retry prints its reason.
+  - Sizing (1% dry run, 11,804 pages, no API calls): 19,853 new chunks,
+    6,584 duplicate chunks skipped (25%), ~4.9M tokens → full crawl about
+    2.0M chunks, ~490M tokens, at most ~€49 at €0.10/M.
+  - Trials on the first 7,689 pages into `jw_research_v2`: 1 call in flight
+    ~320 pages/min; 2 → ~440–580, no retries; 3 → 504s, slower; 6 → the
+    provider backed up and every caller (single calls included) got 504
+    after 60 s until it drained (~90 s idle). So the run uses 2.
+  - Full run started 2026-12-01 ~21:50 CET from the owner's Mac, detached
+    (`nohup`, `caffeinate -i`): `indexer/data/run_crawl_index.sh --workers 2`,
+    state `indexer/data/indexer_state_v2.log`, log
+    `indexer/data/crawl_index.log`; 1,174,113 pages, first ETA ~34 h. A Mac
+    virtualenv is in `indexer/.venv-mac/` (now gitignored).
+- **Files:** `indexer/indexer/pipeline.py`, `indexer/indexer/embedder.py`,
+  `indexer/tests/test_indexer.py`, `.gitignore`, `CLAUDE.md`,
+  `ENGINEERING_PLAN.md`, `PROGRESS.md`.
+- **Verified:**
+  - `cd indexer && python -m pytest -q` → 17 passed (crash-and-resume,
+    duplicate text, dry run, old state file, parallel in-order recording).
+  - After the first trial: 5,373 crawled points in `jw_research_v2` (matching
+    the chunk count); "Who was Abraham?" returns a wol.jw.org page first.
+- **Open:**
+  - The run needs the Mac awake and online (~1.5–2 days). If it stops, rerun
+    `cd indexer && nohup ./data/run_crawl_index.sh --workers 2 >> data/crawl_index.log 2>&1 &`.
+  - When it ends: verify point count, sources in answers (M5.1), retrieval
+    tuning (M5.3), and a snapshot.
+  - Duplicate text from a second URL is not stored, so that URL is never a
+    source for it.
+
 ### 2026-12-01 — Saved chats in the side bar (M5)
 
 - **Commit:** see branch `saved-chats` (after PR #7)

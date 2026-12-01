@@ -510,14 +510,16 @@ Depends on: 9.1 (model and dimension), M10 (Qdrant host and collection),
 4.1–4.4 (batching, hash state, payload indexes, one-shot mode), 8.1 (auth).
 
 Remaining:
-- 11.1 Size it: count pages and estimate chunks/tokens on a 1% sample
+- 11.1 **Sized 2026-12-01** (1% dry run: ~2.0M new chunks, ~490M tokens, ≤ ~€49;
+  25% of chunks are duplicate text). Size it: count pages and estimate chunks/tokens on a 1% sample
   (another session estimated about €67 for one full embedding pass); confirm
   the Qdrant server size (RAM for ~N chunks × dims × 4 bytes, or use on-disk
   vectors / scalar quantisation).
 - 11.2 Snapshot, then re-embed the 256 books with the new model. **Done
   2026-12-01:** 61,101 chunks in `jw_research_v2` (1,024 dims), snapshot of
   `jw_research` taken first.
-- 11.3 Run the pipeline over `data/raw/` in resumable batches (state file
+- 11.3 **Running since 2026-12-01** from the owner's Mac (`indexer/data/run_crawl_index.sh --workers 2`,
+  log `indexer/data/crawl_index.log`, ~34–44 h). Run the pipeline over `data/raw/` in resumable batches (state file
   persisted), with progress logged to `logs/` and a PROGRESS entry per batch
   day.
 - 11.4 Spot-check retrieval quality (M5.3).

@@ -54,7 +54,7 @@ Each Python component has a nested same-named package, so the directory you run 
 
 Install deps with `pip install -r crawler/requirements.txt` and `pip install -r indexer/requirements.txt`. The crawler venv lives at `crawler/.venv` (the systemd unit in `crawler/systemd/` expects it there).
 
-Without `--once`, `indexer.pipeline` loops forever, polling the raw dir every `--poll-seconds` for files not yet in its state file. Both indexer commands embed 128 chunks per call by default and exit early unless `QDRANT_URL`, `QDRANT_API_KEY` and `QDRANT_COLLECTION` are set (no defaults).
+Without `--once`, `indexer.pipeline` loops forever, polling the raw dir every `--poll-seconds` for files not yet in its state file. The state file is an append-only log (one path per line; a file is logged only once all its chunks are in Qdrant), so a stopped run resumes; `<state>.texts` holds fingerprints of embedded chunk text, so text repeated across URLs is embedded once. `--dry-run --sample-every N` sizes a job with no API calls; `--workers 2` keeps two embedding calls in flight (three or more overloads Vlincta's embedding provider: 504s). Both indexer commands embed 128 chunks per call by default and exit early unless `QDRANT_URL`, `QDRANT_API_KEY` and `QDRANT_COLLECTION` are set (no defaults).
 
 ### Infra (`infra/`)
 
@@ -90,7 +90,7 @@ The chat screen copies vlincta-AI's chat interface (`~/Documents/vlincta-AI/apps
 
 ### Indexer idempotency
 
-Change detection is per raw *file path*, not per chunk hash: `indexer/data/indexer_state.json` is a list of already-processed file paths. To re-index a page, remove its path from the state file (or delete the state file). Chunk IDs are deterministic (`stable_id(url, paragraph_end, text[:200])`), so re-upserts overwrite rather than duplicate. Chunking is character-based (default 1200 chars, 150 overlap) and never splits a paragraph.
+Change detection is per raw *file path*, not per page content: the state log lists already-processed file paths (`indexer/data/indexer_state_v2.log` for `jw_research_v2`). To re-index a page, remove its path from the state file (or delete the state file). Chunk IDs are deterministic (`stable_id(url, paragraph_end, text[:200])`), so re-upserts overwrite rather than duplicate. Chunking is character-based (default 1200 chars, 150 overlap) and never splits a paragraph.
 
 ### Web request path
 

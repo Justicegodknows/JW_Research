@@ -251,3 +251,133 @@ def test_run_once_indexes_new_files_only(monkeypatch, tmp_path: Path):
     # A second run over unchanged files embeds nothing.
     assert pipeline.run_once(**args) == 0
     assert len(upserted) == count
+
+
+# --- resumable runs and duplicate text (M11) ------------------------------
+
+
+def _page(n: int, shared: str = "") -> str:
+    paras = "".join(
+        f"<p>Page {n} paragraph {i} is long enough to be kept by the parser as content.</p>"
+        for i in range(3)
+    )
+    return f"<html><head><title>Page {n}</title></head><body><article>{paras}{shared}</article></body></html>"
+
+
+def _raw_dir(tmp_path: Path, pages: dict) -> Path:
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    for name, html in pages.items():
+        (raw / f"{name}.json").write_text(json.dumps({"url": f"https://wol.jw.org/en/{name}", "html": html}))
+    return raw
+
+
+class _CountingEmbed:
+    def __init__(self):
+        self.texts = []
+
+    def embed(self, texts, batch_size):
+        self.texts.extend(texts)
+        return [[0.1, 0.2] for _ in texts]
+
+
+def _args(raw, state, embed, **extra):
+    return dict(raw_dir=raw, state_path=state, embed=embed, qdrant_url="https://q", qdrant_key="k",
+                batch_size=2, max_chars=120, overlap_chars=0, progress_seconds=3600, **extra)
+
+
+def test_crash_then_resume_reembeds_only_unfinished_files(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("QDRANT_COLLECTION", "jw_research_v2")
+    raw = _raw_dir(tmp_path, {f"p{i}": _page(i) for i in range(4)})
+    state = tmp_path / "state.log"
+    monkeypatch.setattr(pipeline, "ensure_collection", lambda *a, **k: None)
+    calls = {"n": 0}
+
+    def flaky_upsert(url, key, chunks, vectors):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise RuntimeError("tunnel dropped")
+
+    monkeypatch.setattr(pipeline, "upsert_chunks", flaky_upsert)
+    first = _CountingEmbed()
+    with pytest.raises(RuntimeError):
+        pipeline.run_once(**_args(raw, state, first))
+    done_after_crash = state.read_text().splitlines()
+    assert 0 < len(done_after_crash) < 4
+
+    monkeypatch.setattr(pipeline, "upsert_chunks", lambda *a, **k: None)
+    second = _CountingEmbed()
+    assert pipeline.run_once(**_args(raw, state, second)) == 4 - len(done_after_crash)
+    assert len(state.read_text().splitlines()) == 4
+    # Nothing from a file logged as done is embedded again.
+    assert pipeline.run_once(**_args(raw, state, _CountingEmbed())) == 0
+
+
+def test_duplicate_text_is_embedded_once(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("QDRANT_COLLECTION", "jw_research_v2")
+    same = _page(1)
+    raw = _raw_dir(tmp_path, {"a": same, "b": same, "c": _page(2)})
+    state = tmp_path / "state.log"
+    monkeypatch.setattr(pipeline, "ensure_collection", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "upsert_chunks", lambda *a, **k: None)
+    embed = _CountingEmbed()
+    pipeline.run_once(**_args(raw, state, embed))
+    assert len(embed.texts) == len(set(embed.texts))
+    assert (tmp_path / "state.log.texts").read_text().count("\n") == len(embed.texts)
+
+
+def test_dry_run_calls_nothing_and_writes_nothing(monkeypatch, tmp_path: Path, capsys):
+    raw = _raw_dir(tmp_path, {f"p{i}": _page(i) for i in range(6)})
+    state = tmp_path / "state.log"
+    monkeypatch.setattr(pipeline, "upsert_chunks", lambda *a, **k: pytest.fail("no upsert in a dry run"))
+    pipeline.run_once(**_args(raw, state, None, dry_run=True, sample_every=2))
+    assert not state.exists()
+    assert "[dry run] files 3" in capsys.readouterr().out
+
+
+def test_reads_the_old_json_state_file(tmp_path: Path):
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps(["/a.json", "/b.json"]))
+    assert pipeline._read_state(state) == {"/a.json", "/b.json"}
+
+
+def test_parallel_workers_record_files_in_order_and_stop_at_a_failure(monkeypatch, tmp_path: Path):
+    import threading as _threading
+    import time as _time
+
+    monkeypatch.setenv("QDRANT_COLLECTION", "jw_research_v2")
+    raw = _raw_dir(tmp_path, {f"p{i:02d}": _page(i) for i in range(12)})
+    state = tmp_path / "state.log"
+    monkeypatch.setattr(pipeline, "ensure_collection", lambda *a, **k: None)
+    lock = _threading.Lock()
+    seen_batches = []
+
+    def slow_upsert(url, key, chunks, vectors):
+        _time.sleep(0.01 * (len(seen_batches) % 3))
+        with lock:
+            seen_batches.append(chunks[0].metadata["url"])
+
+    monkeypatch.setattr(pipeline, "upsert_chunks", slow_upsert)
+    assert pipeline.run_once(**_args(raw, state, _CountingEmbed(), workers=4)) == 12
+    logged = state.read_text().splitlines()
+    assert logged == sorted(logged) and len(logged) == 12
+
+    # A failing batch: files after it are not recorded, and a rerun finishes them.
+    state2 = tmp_path / "state2.log"
+    calls = {"n": 0}
+
+    def failing_upsert(url, key, chunks, vectors):
+        with lock:
+            calls["n"] += 1
+            n = calls["n"]
+        if n == 4:
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(pipeline, "upsert_chunks", failing_upsert)
+    with pytest.raises(RuntimeError):
+        pipeline.run_once(**_args(raw, state2, _CountingEmbed(), workers=4))
+    partial = state2.read_text().splitlines() if state2.exists() else []
+    assert len(partial) < 12 and partial == sorted(partial)
+    monkeypatch.setattr(pipeline, "upsert_chunks", lambda *a, **k: None)
+    pipeline.run_once(**_args(raw, state2, _CountingEmbed(), workers=4))
+    assert len(state2.read_text().splitlines()) == 12
