@@ -38,7 +38,8 @@ export function embeddingEndpoints(base: string): string[] {
 const RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
 
 /**
- * Embeds one text. A timeout, rate limit or 5xx is tried once more, so a
+ * Embeds one text. A timeout, dropped connection, rate limit or 5xx is tried
+ * once more, so a
  * moment of congestion at the embedding provider does not fail the question.
  */
 export async function embedQuery(text: string): Promise<number[]> {
@@ -90,7 +91,8 @@ async function embedOnce(text: string): Promise<number[]> {
             ")",
         );
       }
-      throw new Error(
+      // A dropped connection is worth one more try too.
+      throw new RetryableEmbedError(
         "Embedding request transport failed: " +
           message +
           " (endpoint: " +
