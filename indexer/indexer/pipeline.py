@@ -51,6 +51,9 @@ def ensure_collection(qdrant_url: str, api_key: str | None, dim: int) -> None:
     rc.raise_for_status()
 
 
+UPSERT_POINTS = 256
+
+
 def upsert_chunks(
     qdrant_url: str,
     api_key: str | None,
@@ -73,14 +76,23 @@ def upsert_chunks(
             }
         )
 
-    payload = {"points": points}
-    r = requests.put(
-        f"{qdrant_url.rstrip('/')}/collections/{name}/points?wait=true",
-        headers=headers,
-        json=payload,
-        timeout=120,
-    )
-    r.raise_for_status()
+    # One page can yield thousands of chunks (a 3 MB citation page gave 2,196),
+    # and the batch holds whole pages, so send at most UPSERT_POINTS per request
+    # to stay under Qdrant's 32 MB request limit (~20 KB per 1,024-dim point).
+    for start in range(0, len(points), UPSERT_POINTS):
+        part = points[start : start + UPSERT_POINTS]
+        r = requests.put(
+            f"{qdrant_url.rstrip('/')}/collections/{name}/points?wait=true",
+            headers=headers,
+            json={"points": part},
+            timeout=120,
+        )
+        if r.status_code >= 400:
+            # Qdrant says why it refused (e.g. a bad vector or invalid text); keep it in the log.
+            urls = sorted({str(p["payload"].get("url", "")) for p in part})
+            raise RuntimeError(
+                f"Qdrant upsert HTTP {r.status_code}: {r.text[:1000]} (pages: {', '.join(urls[:20])})"
+            )
 
 
 def _read_state(path: Path) -> Set[str]:

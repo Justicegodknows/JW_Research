@@ -31,6 +31,87 @@ Rules:
 
 ## Entries
 
+### 2026-12-02 — Stored page labels corrected; crawl run restarted after an oversized upsert (M11)
+
+- **Commit:** see branch `fix/wol-page-labels` (after `37fc80d`)
+- **Built / changed:**
+  - With the owner's go-ahead, on `spark`: the checkout moved to
+    `fix/wol-page-labels`; snapshot
+    `jw_research_v2-5004309849363194-2026-12-01-22-59-42.snapshot` (708 MB);
+    `python -m indexer.relabel --stop-at-line 41604` set `title` and
+    `publication` on the points of the 41,604 pages indexed before the fix
+    (payload only, ~96 files/s, log `indexer/data/relabel.log`).
+  - Why the run stopped (both times): one `pc` page (2.9 MB of HTML) gives
+    2,196 chunks, and a batch always holds whole pages, so its upsert was
+    48 MB, over Qdrant's 32 MB request limit. `upsert_chunks` now sends at
+    most 256 points per request (`UPSERT_POINTS`).
+  - Correction to the previous entry: the boilerplate pages (`/wol/pref/`
+    etc.) cost little. Their text repeats, so the dedup skips it; the
+    sampled Preferences pages have no points.
+- **Files:** `indexer/indexer/pipeline.py`, `indexer/tests/test_indexer.py`,
+  `PROGRESS.md`.
+- **Verified:**
+  - `cd indexer && python -m pytest -q` → 24 passed (new: 600 points → 256, 256, 88).
+  - Scrolled points by URL after the backfill: state-log lines 3, 1,200 and
+    1,900 → "Exodus 38:16", "Hebrews 4:2", "1 Chronicles 9:42", each with
+    "New World Translation of the Holy Scriptures (Study Edition)".
+  - First restart (old upsert) failed with the 48 MB error above, now
+    logged with Qdrant's reason. Second restart (`a152d2e`, 2026-12-02
+    ~00:15 CET, `--workers 1`): the 2,196-chunk page stored (1,978 points
+    after dedup), state log 41,604 → 42,588 in ~7 min, still running; a new
+    footnote page has title "Footnote", publication "".
+- **Open:** watch `indexer/data/crawl_index.log` on `spark`; its first ETA
+  readings were 120–140 h at ~140–155 files/min (the earlier run showed
+  ~470–500 files/min), so check the rate again once it settles. Merge PR #13
+  so the DGX checkout can go back to `main`.
+
+### 2026-12-01 — Real titles and publications for crawled pages (M3, M11)
+
+- **Commit:** see branch `fix/wol-page-labels`
+- **Built / changed:**
+  - `parse_wol_html` no longer uses wol.jw.org's `<title>` (the site name on
+    most pages) and a URL id (or "unknown") as labels. In order:
+    the nav bar's selected item and `.resultDocumentPubTitle` (articles:
+    "Article title" / "Awake!—1980"; Bible chapters: "Genesis 48" /
+    translation), else the article's `h1`, else the first citation card's two
+    lines (`bc`, `pc`, `dx` pages: "Job 30:30" / translation), else
+    `og:title` or `<title>` minus " — Watchtower ONLINE LIBRARY". The
+    publication is `""` when the page names none (the web app then shows
+    none). `guess_publication_from_url` is gone.
+  - New `python -m indexer.relabel`: re-parses the files in the state log,
+    re-derives their chunk ids as the pipeline does and sets `title` and
+    `publication` on those points (`/points/batch` set_payload, filter
+    `has_id` + `url`). No embedding. `--stop-at-line`, `--start-line`,
+    `--dry-run`.
+  - `upsert_chunks` now raises with Qdrant's error body and the batch's
+    page URLs instead of a bare `400 Bad Request`.
+  - `ENGINEERING_PLAN.md`: new item 3.3.
+- **Files:** `indexer/indexer/{parser,pipeline,relabel}.py`,
+  `indexer/tests/test_indexer.py`, `ENGINEERING_PLAN.md`, `PROGRESS.md`.
+- **Verified:**
+  - `cd indexer && python -m pytest -q` → 23 passed (6 new: document, Bible
+    chapter, citation card, heading over cards, site-name stripping, relabel
+    ids = the pipeline's upserted ids).
+  - New parser over every 40th file of the Mac's state log (622 pages): every
+    page has a title; `d`, `b`, `bc`, `dx`, most `pc` pages get a
+    publication; `sim` → "Similar Material", `fn` → "Footnote", no
+    publication.
+  - `indexer.relabel --dry-run` over 50 sampled files → labels as above.
+  - Not run against Qdrant: the backfill and the DGX restart wait for the
+    owner's go-ahead.
+- **Open:**
+  - The DGX run (11.3) was found **stopped** at 23:39 CET: Qdrant answered
+    `400 Bad Request` to one upsert (body not logged; state log at 41,604
+    files, 129,253 points). The cause is not known yet; the new error message
+    will name it on the next failure.
+  - To finish: pull this branch on the DGX, snapshot `jw_research_v2`,
+    restart the run (it resumes), then
+    `python -m indexer.relabel --stop-at-line <state lines at restart>`.
+  - About a quarter of sampled crawled pages are boilerplate (`/wol/pref/`
+    "Preferences", "JavaScript is disabled", "temporarily off-line", jw.org
+    "Select Your Language") and are being embedded; skipping them would save
+    roughly that share of the run.
+
 ### 2026-12-01 — Fix: chat failed with "Embedding request timed out after 15000ms" (M5, M11)
 
 - **Commit:** see branch `vlincta-tools` (PR #11)
