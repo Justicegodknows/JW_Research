@@ -6,7 +6,7 @@ This is a **personal RAG (Retrieval-Augmented Generation) system** over JW Libra
 
 Before writing any code, read [`PROGRESS.md`](PROGRESS.md) (build log) and
 [`ENGINEERING_PLAN.md`](ENGINEERING_PLAN.md) (milestones, the single
-`production` environment, open questions). After every build, append a
+`production` environment, decisions). After every build, append a
 `PROGRESS.md` entry in the format at the top of that file.
 
 ## Quick Navigation
