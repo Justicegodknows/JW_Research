@@ -2,11 +2,18 @@
 
 This is a **personal RAG (Retrieval-Augmented Generation) system** over JW Library content. The codebase is a monorepo with three main components: a Scrapy crawler, a Python indexer pipeline, and a Next.js chat application.
 
+## Read first
+
+Before writing any code, read [`PROGRESS.md`](PROGRESS.md) (build log) and
+[`ENGINEERING_PLAN.md`](ENGINEERING_PLAN.md) (milestones, the single
+`production` environment, open questions). After every build, append a
+`PROGRESS.md` entry in the format at the top of that file.
+
 ## Quick Navigation
 
 - **[README.md](README.md)** - Project overview, stack, quick start
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** - Data flow diagram, design decisions, security
-- **[PLAN.md](PLAN.md)** - Milestones and implementation details
+- **[PLAN.md](PLAN.md)** - Milestones and implementation details (superseded by [ENGINEERING_PLAN.md](ENGINEERING_PLAN.md))
 - **[ENVIRONMENT.md](ENVIRONMENT.md)** - Environment variables and endpoint configuration
 
 ## Monorepo Structure & Build Commands

@@ -1,0 +1,154 @@
+# PROGRESS
+
+Append-only build log for JW_Research. Read this file and
+[`ENGINEERING_PLAN.md`](ENGINEERING_PLAN.md) before writing any code. After
+every build (any change to code, config, infra or data in Qdrant), add a new
+entry at the top of **Entries**. Never edit or delete an earlier entry; if one
+turns out to be wrong, add a new entry that corrects it.
+
+## Entry format (required)
+
+```markdown
+### YYYY-MM-DD — <short title> (<milestone id from ENGINEERING_PLAN.md, or "none">)
+
+- **Commit:** <short hash(es)>, or `uncommitted`
+- **Built / changed:** what now exists or behaves differently, in one to four bullets.
+- **Files:** paths touched (group by directory when there are many).
+- **Verified:** each command or check that was run and its result
+  (e.g. `cd web && npx jest lib/__tests__/prompt-assembly.test.ts` → 2 passed).
+  Write "not verified" if nothing was run. Never claim a check that was not run.
+- **Open:** what is left, broken or untested; follow-ups with their plan item id.
+```
+
+Rules:
+
+- Dates are absolute (`2026-12-01`), never "today" or "yesterday".
+- Never paste values from `.env*` files, API keys, tokens or crawled content.
+- One entry per build. Several commits on one day for one piece of work may
+  share an entry.
+- If a step of the plan changes status, update `ENGINEERING_PLAN.md` in the
+  same build and say so under **Built / changed**.
+
+## Entries
+
+### 2026-12-01 — Progress record and engineering plan (none: process)
+
+- **Commit:** uncommitted
+- **Built / changed:**
+  - Added `PROGRESS.md` (this file) and `ENGINEERING_PLAN.md`, which replaces
+    the milestone list in `PLAN.md` and the task list in `TODO.md`.
+  - Marked `PLAN.md` and `TODO.md` as superseded; added a read-first rule to
+    `CLAUDE.md` and `AGENTS.md`.
+  - Plan records the decision to work in a single `production` environment.
+- **Files:** `PROGRESS.md`, `ENGINEERING_PLAN.md`, `CLAUDE.md`, `AGENTS.md`, `PLAN.md`, `TODO.md`.
+- **Verified:** docs only. Milestone status in the plan was checked against the
+  code by reading `crawler/settings.py`, `crawler/spiders/wol_spider.py`,
+  `indexer/indexer/{pipeline,ingest_files,embedder}.py`, `web/lib/*.ts`,
+  `web/app/api/chat/route.ts`, `web/package.json`, `infra/*.yml`,
+  `local/docker-compose.local.yml`, `crawler/systemd/jw-crawler.timer`.
+  `cd web && npx jest lib/__tests__/prompt-assembly.test.ts` → 2 passed;
+  `cd web && npx tsc --noEmit -p .` → no errors (run on the working tree that
+  includes the `route.ts` change below, since committed as `b07aa50`).
+- **Open:** questions the repo could not settle are listed in
+  `ENGINEERING_PLAN.md` § Open questions.
+
+### 2026-12-01 — Optional sampling parameters for the Vlincta gateway (M9)
+
+- **Commit:** `b07aa50` (route and env example; `CLAUDE.md` still untracked)
+- **Built / changed:**
+  - `/api/chat` sends `top_p`, `top_k`, `presence_penalty` and
+    `frequency_penalty` only when `JW_CHAT_TOP_P`, `JW_CHAT_TOP_K`,
+    `JW_CHAT_PRESENCE_PENALTY`, `JW_CHAT_FREQUENCY_PENALTY` are set
+    (new `readOptionalNumberEnv`). Previously they always had defaults, which
+    the Vlincta gateway (`https://api.vlincta.com/openai/v1`) refuses.
+  - `web/.env.example`: new VLINCTA GATEWAY section; the four variables are
+    commented out.
+  - Added `CLAUDE.md` (architecture notes, "Docs vs. reality").
+- **Files:** `web/app/api/chat/route.ts`, `web/.env.example`, `web/tsconfig.tsbuildinfo` (build artefact), `CLAUDE.md`.
+- **Verified:** type-checked; unit tests passed; outgoing request body captured
+  and checked to omit the four fields when unset (all by the session that made
+  the change). **Not** sent to the live Vlincta gateway.
+- **Open:** `web/.env.local` still sets the four variables; the owner must
+  remove them before pointing at Vlincta. Embedding dimension mismatch
+  (Vlincta `openai/qwen3-embedding-8b` returns 4,096; collection is 1,024)
+  is unresolved (plan M9, Open questions).
+
+### 2026-12-01 — Index coverage measured, no code change (M4, M11)
+
+- **Commit:** none
+- **Built / changed:** nothing. Recorded state: about 1.18M crawled pages
+  (61 GB) in `data/raw/`; `indexer/data/indexer_state.json` lists 25 files, so
+  crawled pages are essentially not indexed. 256 EPUBs in
+  `indexer/data/books/` are indexed: 61,864 chunks in `jw_research`
+  (1,024 dims). Production Qdrant at `qdrant.theocracy.me` holds 61,894 points
+  and answered an unauthenticated read.
+- **Files:** none.
+- **Verified:** counts reported by the session that started this one; not re-run here.
+- **Open:** M8 (lock down Qdrant), M11 (index the crawl).
+
+### 2026-06-30 — Debugging docs, embeddings fix, Vercel config (M5, M8)
+
+- **Commit:** `2894694`, `c787bba`, `70a4ad9`, `791999f`
+- **Built / changed:** debugging docs in `AGENTS.md`, `debugpy` in crawler
+  requirements, chat page rework; `next-env.d.ts` route-type import path;
+  embeddings/Qdrant/live-ingest fixes and a `route.ts` rework; removed an
+  invalid `functions` override from `vercel.json`.
+- **Files:** `AGENTS.md`, `crawler/requirements.txt`, `web/app/page.tsx`, `web/app/api/chat/route.ts`, `web/lib/{embed,liveIngest,qdrant}.ts`, `web/next-env.d.ts`, `vercel.json`.
+- **Verified:** not recorded.
+- **Open:** none recorded.
+
+### 2026-06-26 — Citation hover, fallback model, env (M5)
+
+- **Commit:** `421f51d`, `7501086`, `5040431`, `477bde5`
+- **Built / changed:** `NVIDIA_USE_FALLBACK_MODEL` / `NVIDIA_FALLBACK_MODEL`
+  with thinking-budget middleware in `/api/chat`; citation hover markers
+  (`web/components/citation-marker.tsx`); `main.py` + `tool_functions.py`
+  Selenium/DuckDuckGo web-search tool.
+- **Files:** `web/app/api/chat/route.ts`, `web/app/page.tsx`, `web/components/citation-marker.tsx`, env examples, `main.py`, `tool_functions.py`, `requirements-web-search.txt`.
+- **Verified:** not recorded.
+- **Open:** none recorded.
+
+### 2026-06-22 to 2026-06-25 — Book ingestion, crawler fixes, prompt and UI (M2, M4, M5)
+
+- **Commit:** `3a42976` … `f8be866` (`4a5dda1`, `396fb34`, `d9d7af6`, `d6e6ca3`, `3216a6d`, `62bad0f`, `4baa6ba`, `674d06a`, `93dc6fc`, `5f0ce99`, `33d042a`, `581bb73`, `1d3a446`, `c7e670e`, `61ddd94`, `f8be866`)
+- **Built / changed:**
+  - Generated crawl/index data untracked and gitignored.
+  - Crawler reworked (fast-crawl settings, systemd autocrawl in `crawler/systemd/`, `crawler/install_autocrawl.sh`).
+  - `download_pubs.py` and `indexer/indexer/ingest_files.py`: EPUB/PDF download and ingestion (`source: "book"`).
+  - Retrieval mixing web and book chunks, MMR, system prompt rewrite, mobile UI fixes, error handling.
+- **Files:** `crawler/`, `indexer/`, `download_pubs.py`, `web/app/`, `web/lib/`, `.gitignore`.
+- **Verified:** not recorded. Book ingestion later confirmed by the 61,864-point count.
+- **Open:** crawled pages not indexed (M11).
+
+### 2026-06-18 to 2026-06-21 — Next.js 16 app, Vercel deploy, tests (M5, M8)
+
+- **Commit:** `bf4c39a` … `246b4c7` (incl. `bb9aaf7` new Next.js, `f0fa4be` tests, `54fedcf` 405 fix, `7adad64` indexer, `5eedab6` crawler, `f8c17c4`, `246b4c7` Qdrant fix)
+- **Built / changed:** Next.js app rebuilt on Next 16; many `vercel.json`/root
+  `package.json` fixes until the Vercel build worked; Jest + Playwright tests
+  added; proxy mode and health probe; Qdrant fixes.
+- **Files:** `web/`, `vercel.json`, `package.json`, `.vercelignore`.
+- **Verified:** not recorded.
+- **Open:** lint does not run (no ESLint flat config); Jest `@/` mapper disagrees with `tsconfig` (M8).
+
+### 2026-06-14 to 2026-06-15 — Live ingest, indexer follow mode, local stacks (M2, M4, M5, M6)
+
+- **Commit:** `1d87f55` … `7f0e52b`
+- **Built / changed:**
+  - Crawler: throttling/retry, jw.org seeds, `--spider`/`--since` args, `crawler/scheduler.py`, compose crawler service.
+  - Indexer: pipeline CLI, `/v1`-tolerant embedding client, follow-new-files mode with state file, compose indexer service.
+  - Web: robust embeddings URL resolution, `QDRANT_COLLECTION` override, live jw.org ingest at request time (`web/lib/liveIngest.ts`), system prompt.
+  - Local-only stacks: `infra/docker-compose.local.yml`, `infra/.env.local.example`, `infra/LOCAL_DEPLOYMENT.md`, `local/docker-compose.local.yml`.
+- **Files:** `crawler/`, `indexer/`, `web/lib/`, `web/app/api/chat/route.ts`, `infra/`, `local/`.
+- **Verified:** not recorded.
+- **Open:** live-ingest point ids `live:<base64>` are probably rejected by Qdrant (untested, M8); local stacks to be removed (M10).
+
+### 2026-05-26 — Scaffold: infra, crawler, indexer (M1–M4, M6)
+
+- **Commit:** `4fd276c` … `62031a9`
+- **Built / changed:** `infra/docker-compose.yml` (Qdrant, vLLM, TEI embed,
+  cloudflared), tunnel config; Scrapy project (`WolSpider`, raw HTML pipeline,
+  item schema, runner); indexer package (parser, chunker, OpenAI-compatible
+  embedder, pipeline).
+- **Files:** `infra/`, `crawler/`, `indexer/`.
+- **Verified:** not recorded.
+- **Open:** none recorded.
