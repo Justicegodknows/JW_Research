@@ -129,9 +129,10 @@ describe("embedding request", () => {
   });
 
   it("tries the Vlincta base path shapes", () => {
+    // The configured base first: a wrong first guess cost a 404 round trip.
     expect(embeddingEndpoints("https://api.vlincta.com/openai/v1/")).toEqual([
-      "https://api.vlincta.com/openai/embeddings",
       "https://api.vlincta.com/openai/v1/embeddings",
+      "https://api.vlincta.com/openai/embeddings",
     ]);
   });
 
@@ -147,18 +148,12 @@ describe("embedding request", () => {
     const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
     global.fetch = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
-      if (String(url).endsWith("/openai/embeddings")) {
-        return new Response("not found", { status: 404 });
-      }
       return Response.json({ data: [{ index: 0, embedding: [0.1, 0.2, 0.3, 0.4] }] });
     }) as typeof fetch;
 
     await expect(embedQuery("hello")).resolves.toEqual([0.1, 0.2, 0.3, 0.4]);
-    expect(calls.map((c) => c.url)).toEqual([
-      "https://api.vlincta.com/openai/embeddings",
-      "https://api.vlincta.com/openai/v1/embeddings",
-    ]);
-    expect(calls[1].body).toEqual({
+    expect(calls.map((c) => c.url)).toEqual(["https://api.vlincta.com/openai/v1/embeddings"]);
+    expect(calls[0].body).toEqual({
       model: "openai/qwen3-embedding-8b",
       input: ["hello"],
       dimensions: 4,
@@ -187,6 +182,36 @@ describe("embedding request", () => {
     await expect(embedQuery("hello")).rejects.toThrow(
       "Embedding has 3 dimensions; EMBED_DIMENSIONS is 1024",
     );
+  });
+});
+
+describe("embedding retries", () => {
+  function setEmbedEnv() {
+    process.env.EMBED_URL = VLINCTA;
+    process.env.EMBED_MODEL = "openai/qwen3-embedding-8b";
+    process.env.EMBED_API_KEY = "test-key";
+  }
+
+  it("tries once more after a 504, then succeeds", async () => {
+    setEmbedEnv();
+    let n = 0;
+    global.fetch = jest.fn(async () => {
+      n += 1;
+      return n === 1 ? new Response("gateway timeout", { status: 504 }) : Response.json({ data: [{ index: 0, embedding: [1, 2] }] });
+    }) as typeof fetch;
+    await expect(embedQuery("hello")).resolves.toEqual([1, 2]);
+    expect(n).toBe(2);
+  });
+
+  it("does not retry a refusal such as 401", async () => {
+    setEmbedEnv();
+    let n = 0;
+    global.fetch = jest.fn(async () => {
+      n += 1;
+      return new Response("bad key", { status: 401 });
+    }) as typeof fetch;
+    await expect(embedQuery("hello")).rejects.toThrow("Embedding request failed: 401");
+    expect(n).toBe(1);
   });
 });
 

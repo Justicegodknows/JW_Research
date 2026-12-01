@@ -31,6 +31,35 @@ Rules:
 
 ## Entries
 
+### 2026-12-01 — Fix: chat failed with "Embedding request timed out after 15000ms" (M5, M11)
+
+- **Commit:** see branch `vlincta-tools` (PR #11)
+- **Built / changed:**
+  - Cause: Vlincta's embedding provider was congested by the crawl run (two
+    calls in flight; 26 provider 504s so far), so the chat's one query
+    embedding waited past its 15 s limit; and `embed.ts` first tried
+    `/openai/embeddings`, a 404 costing ~2.5 s, before the right URL.
+  - `web/lib/embed.ts`: the configured base URL is tried first; the timeout
+    default is 25 s (`EMBED_TIMEOUT_MS`); a timeout, 429 or 5xx is tried once
+    more; other errors are not retried.
+  - `web/lib/chat-errors.ts`: the error card shows plain words (e.g. "The
+    publications search is busy and didn't answer in time. Try again in a
+    moment.") instead of the raw JSON; the raw text goes to the console.
+  - DGX crawl run restarted with `--workers 1` (resumed at 37,668 pages), so
+    it leaves the shared provider room for the chat.
+- **Files:** `web/lib/embed.ts`, `web/lib/chat-errors.ts`, `web/app/page.tsx`,
+  `web/lib/__tests__/{env-and-embed,chat-errors}.test.ts`, `PROGRESS.md`.
+- **Verified:**
+  - `/openai/embeddings` → 404 in 2.6 s; `/openai/v1/embeddings` → 200 in
+    3.7 s (under load).
+  - `npx jest` → 54 passed, 4 skipped (right URL first and only, retry after
+    504, no retry on 401, plain-word errors for the screenshot's payload).
+  - Local server wired to production, crawl running: the screenshot's
+    question answered in 14 s, a second question in 17 s.
+  - `npx tsc --noEmit -p .` → 0; `npm run build` → 0; Playwright → 10 passed.
+- **Open:** production gets this when PR #11 is merged (which also turns on
+  the password gate).
+
 ### 2026-12-01 — Private access with a shared password (D9)
 
 - **Commit:** see branch `vlincta-tools`
