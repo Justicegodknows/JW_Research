@@ -15,7 +15,9 @@ from indexer import pipeline
 from indexer.chunker import chunk_doc
 from indexer.embedder import EmbeddingClient
 from indexer.parser import parse_wol_html
-from indexer.settings import embed_dimensions, qdrant_collection, setting
+from indexer.settings import embed_dimensions, qdrant_collection, setting, uses_new_names
+
+VLINCTA = "https://api.vlincta.com/openai/v1"
 
 ENV_NAMES = [
     "EMBED_URL",
@@ -57,7 +59,7 @@ class FakeResponse:
 
 
 def configure_embed(monkeypatch, dims: str | None = None):
-    monkeypatch.setenv("EMBED_URL", "https://api.vlincta.com/openai/v1")
+    monkeypatch.setenv("EMBED_URL", VLINCTA)
     monkeypatch.setenv("EMBED_MODEL", "openai/qwen3-embedding-8b")
     monkeypatch.setenv("EMBED_API_KEY", "test-key")
     if dims is not None:
@@ -67,15 +69,31 @@ def configure_embed(monkeypatch, dims: str | None = None):
 # --- settings -------------------------------------------------------------
 
 
-def test_new_name_wins_then_legacy_then_default(monkeypatch):
+def test_legacy_until_new_url_then_new_names(monkeypatch):
     assert setting("EMBED_MODEL") == "NV-Embed-QA"
     monkeypatch.setenv("NVIDIA_EMBED_MODEL", "legacy")
-    assert setting("EMBED_MODEL") == "legacy"
     monkeypatch.setenv("EMBED_MODEL", "new")
+    # A new name alone does not switch the group.
+    assert setting("EMBED_MODEL") == "legacy"
+    monkeypatch.setenv("EMBED_URL", VLINCTA)
+    assert uses_new_names()
     assert setting("EMBED_MODEL") == "new"
 
 
+def test_new_key_not_sent_to_old_endpoint(monkeypatch):
+    # Production today: NVIDIA_* settings plus the new Vlincta key.
+    monkeypatch.setenv("NVIDIA_EMBED_URL", "https://integrate.api.nvidia.com/v1")
+    monkeypatch.setenv("NVIDIA_API_KEY", "nvidia-key")
+    monkeypatch.setenv("EMBED_API_KEY", "vlincta-key")
+    monkeypatch.setenv("EMBED_DIMENSIONS", "1024")
+    client = EmbeddingClient()
+    assert client.base_url == "https://integrate.api.nvidia.com/v1"
+    assert client.api_key == "nvidia-key"
+    assert client.dimensions is None
+
+
 def test_dimensions_must_be_positive(monkeypatch):
+    monkeypatch.setenv("EMBED_URL", VLINCTA)
     assert embed_dimensions() is None
     monkeypatch.setenv("EMBED_DIMENSIONS", "1024")
     assert embed_dimensions() == 1024

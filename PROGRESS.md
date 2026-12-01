@@ -31,6 +31,31 @@ Rules:
 
 ## Entries
 
+### 2026-12-01 — Switch settings groups only with their URL; Vlincta keys in Vercel (M10, 10.11)
+
+- **Commit:** see branch `build-vlincta-production` (PR #4)
+- **Built / changed:**
+  - Vercel Production now has `LLM_API_KEY` and `EMBED_API_KEY` (owner, via
+    `vercel env add`, Secret type). Production still runs on the `NVIDIA_*`
+    settings; no URL or model was switched.
+  - Fixed a flaw in the previous entry's fallbacks: a new key alone would have
+    been sent to the old NVIDIA URL. `web/lib/env.ts` and
+    `indexer/indexer/settings.py` now switch each group (`LLM_*`, `EMBED_*`)
+    as a whole, only once its URL is set under the new name; before that the
+    whole group, key included, reads the old names, and `EMBED_DIMENSIONS` is
+    ignored. Plan item 10.11 updated.
+- **Files:** `web/lib/env.ts`, `web/lib/__tests__/env-and-embed.test.ts`,
+  `indexer/indexer/settings.py`, `indexer/tests/test_indexer.py`,
+  `web/.env.example`, `CLAUDE.md`, `ENGINEERING_PLAN.md`, `PROGRESS.md`.
+- **Verified:**
+  - `cd web && npx tsc --noEmit -p .` → exit 0.
+  - `cd web && npx jest` → 22 passed, 4 skipped; includes a test with today's
+    production mix (NVIDIA URLs + new keys) that reads the NVIDIA key.
+  - `cd indexer && python -m pytest -q` → 10 passed; includes the same case.
+  - `npx vercel env ls production` listed the variable names (no values).
+- **Open:** set `LLM_URL`/`LLM_MODEL` in Vercel to move chat to Vlincta; switch
+  `EMBED_*` with the new collection (D2, D3, M11); then 10.11.
+
 ### 2026-12-01 — Production settings and Vlincta embeddings (M2, M3, M4, M7, M8, M9, M10)
 
 - **Commit:** see the PR for branch `build-vlincta-production`

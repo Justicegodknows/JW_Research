@@ -437,8 +437,14 @@ with `@vercel/next`), production branch `main`, the app's production domain.
   Set `LLM_URL`, `LLM_API_KEY`, `LLM_MODEL`, `EMBED_URL`, `EMBED_API_KEY`,
   `EMBED_MODEL`, `EMBED_DIMENSIONS`, `QDRANT_*` in Vercel's Production
   environment (owner) and in each host's `.env`; then delete `LEGACY` in
-  `web/lib/env.ts` and `_LEGACY` in `indexer/indexer/settings.py`. Until then a
-  missing new name silently uses the old `NVIDIA_*` value or default.
+  `web/lib/env.ts` and `_LEGACY` in `indexer/indexer/settings.py`. Until then
+  each group (`LLM_*`, `EMBED_*`) switches as a whole only once its URL is set
+  under the new name; before that it reads the old `NVIDIA_*` values and
+  defaults, API key included. **Status 2026-12-01:** `LLM_API_KEY` and
+  `EMBED_API_KEY` are set in Vercel Production (Secret type, so `vercel env
+  pull` cannot download them; local runs read the key from the macOS Keychain
+  item `vlincta-api-key`). Switch chat by adding `LLM_URL` and `LLM_MODEL`;
+  switch embeddings only together with the new 1,024-dim collection (D3).
 - 10.9 Docs: rewrite `ENVIRONMENT.md` around the table above; remove "Local
   Development" sections from `AGENTS.md`, `README.md`, `web/README.md`,
   `DEPLOYMENT.md`, `DEPLOYMENT_CHECKLIST.md`, `QUICK_REFERENCE.md`,

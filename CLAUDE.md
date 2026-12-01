@@ -107,7 +107,7 @@ Both `embed.ts` and the Python `EmbeddingClient` try several URL shapes (`/embed
 
 ## Environment
 
-One environment, `production` (`ENGINEERING_PLAN.md` M10). `web/.env.example` and `indexer/.env.example` list every variable. Settings are read through `web/lib/env.ts` and `indexer/indexer/settings.py`: `LLM_*` and `EMBED_*` names (decision D8), each falling back to its old `NVIDIA_*` name and that name's old default until Vercel and the hosts are switched (plan item 10.11). Web reads `web/.env.local`; the indexer calls `load_dotenv()` from its cwd.
+One environment, `production` (`ENGINEERING_PLAN.md` M10). `web/.env.example` and `indexer/.env.example` list every variable. Settings are read through `web/lib/env.ts` and `indexer/indexer/settings.py`: `LLM_*` and `EMBED_*` names (decision D8). Each group switches as a whole, only once its URL is set under the new name (`LLM_URL`, `EMBED_URL`); until then the whole group, API key included, reads its old `NVIDIA_*` names and defaults, and `EMBED_DIMENSIONS` is ignored. So a new key added alone is never sent to the old endpoint (plan item 10.11 removes the fallbacks). Web reads `web/.env.local`; the indexer calls `load_dotenv()` from its cwd.
 
 ## Docs vs. reality
 

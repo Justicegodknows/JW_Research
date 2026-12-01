@@ -1,9 +1,11 @@
 """Settings for the single `production` environment (ENGINEERING_PLAN.md M10).
 
-Names are `EMBED_*` (decision D8). Until every host's `.env` uses the new
-names, each one falls back to its old `NVIDIA_*` name and then to that name's
-old default, as `web/lib/env.ts` does. Remove `_LEGACY` once the hosts are
-switched (ENGINEERING_PLAN.md item 10.11).
+Names are `EMBED_*` (decision D8). As in `web/lib/env.ts`, the group switches
+to its new names as a whole, and only once `EMBED_URL` is set. Until then every
+`EMBED_*` setting, API key included, is read from its old `NVIDIA_*` name and
+that name's old default, and `EMBED_DIMENSIONS` is ignored, so a new key is
+never sent to the old endpoint. Remove `_LEGACY` once the hosts are switched
+(ENGINEERING_PLAN.md item 10.11).
 """
 
 from __future__ import annotations
@@ -22,11 +24,16 @@ def _read(name: str) -> str | None:
     return value or None
 
 
+def uses_new_names() -> bool:
+    """True once `EMBED_URL` is set under its new name."""
+    return _read("EMBED_URL") is not None
+
+
 def setting(name: str) -> str | None:
-    """The variable's value, its legacy name's value, or its legacy default."""
-    value = _read(name)
-    if value is not None:
-        return value
+    """The variable's value. For an `EMBED_*` setting before the switch (see
+    `uses_new_names`), the legacy name's value or legacy default."""
+    if not name.startswith("EMBED_") or uses_new_names():
+        return _read(name)
     legacy = _LEGACY.get(name)
     if legacy is None:
         return None

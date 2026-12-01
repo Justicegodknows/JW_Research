@@ -1,10 +1,12 @@
 // Settings for the single `production` environment (ENGINEERING_PLAN.md M10).
 //
-// Names are LLM_* / EMBED_* (decision D8). Until Vercel's Production
-// variables are switched to the new names, each setting falls back to its old
-// NVIDIA_* name and then to that name's old default, so merging this code
-// does not change what production does. Remove `LEGACY` (and the defaults in
-// it) once Vercel carries the new names: ENGINEERING_PLAN.md item 10.11.
+// Names are LLM_* / EMBED_* (decision D8). Each group switches to its new names
+// as a whole, and only once its URL is set under the new name (LLM_URL,
+// EMBED_URL). Until then every setting in the group, API key included, is read
+// from its old NVIDIA_* name and that name's old default, and new-only settings
+// such as EMBED_DIMENSIONS are ignored. That way adding the new key alone never
+// sends it to the old endpoint. Remove `LEGACY` (and the defaults in it) once
+// Vercel carries the new names: ENGINEERING_PLAN.md item 10.11.
 
 type Legacy = { name: string; fallback?: string };
 
@@ -30,10 +32,29 @@ function read(name: string): string | undefined {
   return value ? value : undefined;
 }
 
-/** The setting's value, its legacy name's value, or its legacy default. */
+const GROUPS = ["LLM", "EMBED"] as const;
+
+/** The LLM_ or EMBED_ group a setting belongs to, if any. */
+function groupOf(name: string): (typeof GROUPS)[number] | undefined {
+  return GROUPS.find((group) => name.startsWith(group + "_"));
+}
+
+/** True once the group's URL is set under its new name. */
+export function usesNewNames(group: (typeof GROUPS)[number]): boolean {
+  return read(group + "_URL") !== undefined;
+}
+
+/**
+ * The setting's value. For an LLM_ or EMBED_ setting whose group has not
+ * switched (see `usesNewNames`), the legacy name's value or legacy default.
+ */
 export function setting(name: string): string | undefined {
+  const group = groupOf(name);
+  if (group === undefined || usesNewNames(group)) {
+    return read(name);
+  }
   const legacy = LEGACY[name];
-  return read(name) ?? (legacy ? read(legacy.name) ?? legacy.fallback : undefined);
+  return legacy ? read(legacy.name) ?? legacy.fallback : undefined;
 }
 
 /** Like `setting`, but throws naming the variable when nothing is set. */

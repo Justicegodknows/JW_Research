@@ -1,7 +1,13 @@
 import { createHash } from "crypto";
 
 import { embedDimensions, embeddingEndpoints, embedQuery } from "../embed";
-import { booleanSetting, numberSetting, requireSetting, setting } from "../env";
+import {
+  booleanSetting,
+  numberSetting,
+  requireSetting,
+  setting,
+  usesNewNames,
+} from "../env";
 import { livePointId } from "../liveIngest";
 
 const NAMES = [
@@ -18,6 +24,7 @@ const NAMES = [
   "EMBED_DIMENSIONS",
   "EMBED_TIMEOUT_MS",
   "LLM_USE_FALLBACK_MODEL",
+  "LLM_API_KEY",
   "JW_TEST_UNKNOWN",
 ];
 
@@ -38,6 +45,8 @@ afterEach(() => {
   }
   global.fetch = realFetch;
 });
+
+const VLINCTA = "https://api.vlincta.com/openai/v1";
 
 describe("settings", () => {
   it("prefers the new name over the legacy NVIDIA_* name", () => {
@@ -64,6 +73,8 @@ describe("settings", () => {
   });
 
   it("parses numbers and booleans", () => {
+    process.env.EMBED_URL = VLINCTA;
+    process.env.LLM_URL = VLINCTA;
     process.env.EMBED_TIMEOUT_MS = "2500";
     expect(numberSetting("EMBED_TIMEOUT_MS")).toBe(2500);
     process.env.EMBED_TIMEOUT_MS = "soon";
@@ -74,8 +85,42 @@ describe("settings", () => {
   });
 });
 
+describe("switching a group to the new names", () => {
+  it("keeps the old key with the old URL until the new URL is set", () => {
+    // Production today: NVIDIA_* settings plus the new Vlincta keys.
+    process.env.NVIDIA_LLM_URL = "https://integrate.api.nvidia.com/v1";
+    process.env.NVIDIA_EMBED_URL = "https://integrate.api.nvidia.com/v1";
+    process.env.NVIDIA_API_KEY = "nvidia-key";
+    process.env.LLM_API_KEY = "vlincta-key";
+    process.env.EMBED_API_KEY = "vlincta-key";
+    process.env.EMBED_DIMENSIONS = "1024";
+
+    expect(usesNewNames("LLM")).toBe(false);
+    expect(usesNewNames("EMBED")).toBe(false);
+    expect(setting("LLM_URL")).toBe("https://integrate.api.nvidia.com/v1");
+    expect(setting("LLM_API_KEY")).toBe("nvidia-key");
+    expect(setting("EMBED_API_KEY")).toBe("nvidia-key");
+    expect(embedDimensions()).toBeUndefined();
+  });
+
+  it("switches each group on its own URL", () => {
+    process.env.NVIDIA_API_KEY = "nvidia-key";
+    process.env.LLM_API_KEY = "vlincta-key";
+    process.env.EMBED_API_KEY = "vlincta-key";
+    process.env.LLM_URL = VLINCTA;
+
+    expect(setting("LLM_URL")).toBe(VLINCTA);
+    expect(setting("LLM_API_KEY")).toBe("vlincta-key");
+    // LLM_MODEL has no default under the new names.
+    expect(setting("LLM_MODEL")).toBeUndefined();
+    // The embedding group has not switched yet.
+    expect(setting("EMBED_API_KEY")).toBe("nvidia-key");
+  });
+});
+
 describe("embedding request", () => {
   it("reads EMBED_DIMENSIONS as a positive integer", () => {
+    process.env.EMBED_URL = VLINCTA;
     expect(embedDimensions()).toBeUndefined();
     process.env.EMBED_DIMENSIONS = "1024";
     expect(embedDimensions()).toBe(1024);
@@ -91,7 +136,7 @@ describe("embedding request", () => {
   });
 
   function setEmbedEnv() {
-    process.env.EMBED_URL = "https://api.vlincta.com/openai/v1";
+    process.env.EMBED_URL = VLINCTA;
     process.env.EMBED_MODEL = "openai/qwen3-embedding-8b";
     process.env.EMBED_API_KEY = "test-key";
   }
