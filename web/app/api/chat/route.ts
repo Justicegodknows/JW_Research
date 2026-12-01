@@ -78,6 +78,20 @@ function readNumberEnv(name: string, defaultValue: number): number {
   return Number.isFinite(parsed) ? parsed : defaultValue;
 }
 
+// Optional sampling settings: undefined when the env var is unset or empty,
+// so the field is left out of the request. OpenAI-compatible gateways that
+// refuse unknown fields by name (Vlincta's /openai/v1 refuses top_p,
+// presence_penalty and frequency_penalty) then accept the call.
+function readOptionalNumberEnv(name: string): number | undefined {
+  const rawValue = (process.env[name] || "").trim();
+  if (!rawValue) {
+    return undefined;
+  }
+
+  const parsed = Number(rawValue);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 function buildFallbackModel(
   nvidia: ReturnType<typeof createOpenAI>,
   fallbackModelId: string,
@@ -251,11 +265,12 @@ export async function POST(req: Request) {
       system,
       messages: coreMessages,
       temperature: Number(process.env.JW_CHAT_TEMPERATURE || "1.25"),
-      topP: Number(process.env.JW_CHAT_TOP_P || "0.98"),
-      topK: Number(process.env.JW_CHAT_TOP_K || "60"),
+      // Sent only when set; the Vlincta gateway refuses these fields.
+      topP: readOptionalNumberEnv("JW_CHAT_TOP_P"),
+      topK: readOptionalNumberEnv("JW_CHAT_TOP_K"),
       maxTokens: 16384,
-      presencePenalty: Number(process.env.JW_CHAT_PRESENCE_PENALTY || "0.6"),
-      frequencyPenalty: Number(process.env.JW_CHAT_FREQUENCY_PENALTY || "0.3"),
+      presencePenalty: readOptionalNumberEnv("JW_CHAT_PRESENCE_PENALTY"),
+      frequencyPenalty: readOptionalNumberEnv("JW_CHAT_FREQUENCY_PENALTY"),
       maxRetries: 0,
       abortSignal: req.signal,
     });
