@@ -75,6 +75,49 @@ Rules:
   PR #5's steps; Vlincta's model picker, attachments, history list and
   resizable panels are not ported.
 
+### 2026-12-01 — Book rebuild through Vlincta; Qdrant stays on the DGX with an API key (M8.1, M9, M11.2, D2, D6)
+
+- **Commit:** see branch `qdrant-key-dgx`
+- **Built / changed:**
+  - Found production chat failing: NVIDIA retired `baai/bge-m3` on 2026-08-25
+    (410 Gone), and the DGX backend at `BACKEND_URL` answers 405 to
+    `POST /api/chat`, so chat had been failing before PR #4 removed the proxy.
+  - Snapshot of `jw_research` taken on the DGX
+    (`jw_research-5004309849363194-2026-12-01-17-39-33.snapshot`, 368 MB).
+  - Rebuilding the 256 books into the new collection `jw_research_v2` on the
+    DGX Qdrant through Vlincta (`openai/qwen3-embedding-8b`, 1,024 dims),
+    run from the owner's Mac. The first run stopped on a Vlincta `504`
+    after 423 points; `EmbeddingClient` now retries 429/5xx/timeouts with
+    backoff and splits a batch in half if it keeps failing. Rerun at 64
+    chunks per call: in progress at this entry (33,299 points).
+  - Decisions D2 and D6 revised: Qdrant stays on the DGX (`spark`,
+    `qdrant.theocracy.me`); the Scaleway server is dropped.
+  - Qdrant API key prepared: generated into the owner's Keychain
+    (`jw-qdrant-api-key`) and written to `infra/.env` on the DGX (mode 600).
+    New `infra/run-qdrant-dgx.sh` recreates the DGX's hand-started `qdrant`
+    container with the key, same storage folder and image, ports on
+    localhost, old container kept for rollback; copied to the DGX, not run.
+    `infra/docker-compose.yml` also requires the key and binds localhost.
+- **Files:** `indexer/indexer/embedder.py`, `indexer/tests/test_indexer.py`,
+  `infra/run-qdrant-dgx.sh` (new), `infra/docker-compose.yml`,
+  `infra/.env.example`, `ENGINEERING_PLAN.md`, `PROGRESS.md`.
+- **Verified:**
+  - `cd indexer && python -m pytest -q` → 12 passed.
+  - One-book dry run: 39 chunks, collection created at 1,024 dims (Cosine).
+  - `bash -n infra/run-qdrant-dgx.sh` → ok, on the Mac and on the DGX.
+  - Over SSH (`spark`): the running `qdrant` container is a plain
+    `docker run` (no compose project), storage
+    `/home/admin/Documents/JW_Research/web/qdrant_storage`, no other container
+    on the DGX references Qdrant; `cloudflared` uses the host network.
+- **Open:**
+  - Finish and verify the book rebuild (count, width, test search).
+  - Set `QDRANT_API_KEY`, `EMBED_URL`, `EMBED_MODEL`, `EMBED_DIMENSIONS` and
+    `QDRANT_COLLECTION=jw_research_v2` in Vercel; run
+    `infra/run-qdrant-dgx.sh` on the DGX; check that a keyless request is
+    refused; redeploy; check chat.
+  - The DGX's repo checkout is at `791999f`; `infra/docker-compose.yml` does
+    not describe what actually runs there (M10 cleanup).
+
 ### 2026-12-01 — Switch settings groups only with their URL; Vlincta keys in Vercel (M10, 10.11)
 
 - **Commit:** see branch `build-vlincta-production` (PR #4)
