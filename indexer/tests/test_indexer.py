@@ -186,18 +186,44 @@ def test_retries_then_splits_a_batch_that_keeps_timing_out(monkeypatch):
     assert sizes == [4, 4, 2, 2]
 
 
-def test_gives_up_on_a_single_text_after_retries(monkeypatch):
+def test_gives_up_on_a_single_text_after_a_long_outage(monkeypatch):
     configure_embed(monkeypatch)
     monkeypatch.setattr(
         embedder_module.requests,
         "post",
         lambda url, headers, json, timeout: FakeResponse(429, text="slow down"),
     )
-    monkeypatch.setattr(embedder_module.time, "sleep", lambda s: None)
+    sleeps = []
+    monkeypatch.setattr(embedder_module.time, "sleep", sleeps.append)
     client = EmbeddingClient()
     client.retries = 2
+    client.outage_wait_seconds = 1000
     with pytest.raises(embedder_module.TransientEmbeddingError, match="HTTP 429"):
         client.embed(["x"])
+    # Two quick retries, then waits capped at five minutes, within the limit.
+    assert sleeps[:2] == [2.0, 4.0]
+    assert sleeps[2:] == [8.0, 16.0, 32.0, 64.0, 128.0, 256.0, 300.0]
+    assert sum(sleeps[2:]) <= 1000
+
+
+def test_waits_out_an_outage_then_carries_on(monkeypatch):
+    configure_embed(monkeypatch)
+    calls = {"n": 0}
+
+    def fake_post(url, headers, json, timeout):
+        calls["n"] += 1
+        if calls["n"] <= 12:
+            return FakeResponse(503, text="Service Unavailable")
+        n = len(json["input"])
+        return FakeResponse(200, {"data": [{"index": i, "embedding": [1.0]} for i in range(n)]})
+
+    monkeypatch.setattr(embedder_module.requests, "post", fake_post)
+    monkeypatch.setattr(embedder_module.time, "sleep", lambda s: None)
+    client = EmbeddingClient()
+    client.retries = 1
+
+    # 2 texts: 2 tries at both, 2 at the first alone, then 8 outage waits.
+    assert len(client.embed(["a", "b"], batch_size=2)) == 2
 
 
 # --- parse + chunk (plan item 3.2) ----------------------------------------
