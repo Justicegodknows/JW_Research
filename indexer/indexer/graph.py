@@ -195,7 +195,13 @@ def parse_extraction(raw: str) -> Optional[dict]:
 
 
 def locate(quote: str, segment: str) -> Optional[Tuple[int, int]]:
-    """The quote's span in the segment: exact, else with whitespace runs matching any whitespace."""
+    """The quote's span in the segment: exact, else with whitespace runs
+    matching any whitespace, else ignoring whitespace altogether.
+
+    The last step is this port's addition to Vlincta's `locate`: text taken
+    from an EPUB has line breaks where the page had links, e.g. "(\\nGenesis
+    42:1-5\\n;", which a model quotes as "(Genesis 42:1-5;". Every
+    non-space character must still match, in order."""
     quote = quote.strip()
     if not quote:
         return None
@@ -206,7 +212,14 @@ def locate(quote: str, segment: str) -> Optional[Tuple[int, int]]:
     if not words:
         return None
     m = re.search(r"\s+".join(re.escape(w) for w in words), segment)
-    return (m.start(), m.end()) if m else None
+    if m:
+        return m.start(), m.end()
+    positions = [k for k, ch in enumerate(segment) if not ch.isspace()]
+    compact = "".join(segment[k] for k in positions)
+    j = compact.find("".join(words))
+    if j < 0:
+        return None
+    return positions[j], positions[j + len("".join(words)) - 1] + 1
 
 
 @dataclass

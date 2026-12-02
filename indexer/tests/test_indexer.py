@@ -609,3 +609,10 @@ def test_graph_counts_a_failed_call_and_keeps_the_rest():
     assert result.segments >= 2
     assert result.failed == 1 and result.invalid == 0
     assert [e.key for e in facts.entities] == ["paul"]
+
+
+def test_graph_locates_a_quote_across_epub_line_breaks():
+    segment = "as he did (\nGenesis 42:1-5\n; 45:9-11) for them."
+    span = graph.locate("(Genesis 42:1-5; 45:9-11)", segment)
+    assert span is not None and segment[span[0] : span[1]] == "(\nGenesis 42:1-5\n; 45:9-11)"
+    assert graph.locate("Jacob … moved to Egypt", "Jacob and his family moved to Egypt") is None
