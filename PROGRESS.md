@@ -31,6 +31,25 @@ Rules:
 
 ## Entries
 
+### 2026-12-02 — Indexer waits out embedding outages (M5)
+
+- **Commit:** `uncommitted`
+- **Built / changed:**
+  - The crawl indexing on the DGX stopped at 01:27 on 2026-12-02 (about
+    64,000 pages in) after 20 minutes of HTTP 503s and dropped connections
+    from Vlincta's embeddings endpoint: a single text exhausted its four
+    quick retries (~30 s) and the run exited. Restarted by hand at 13:28
+    (`--workers 1`); it resumed from the state log, nothing lost.
+  - `EmbeddingClient` now waits an outage out when even a single text keeps
+    failing: it tries again with backoff capped at 5 minutes for up to 6 hours
+    in all (`outage_wait_seconds`, `outage_max_delay_seconds`), logging
+    `[embed] provider unavailable; waiting …` and `provider back after …`.
+- **Files:** `indexer/indexer/embedder.py`, `indexer/tests/test_indexer.py`.
+- **Verified:** `cd indexer && python -m pytest -q` (uv, Python 3.12) → 25 passed.
+- **Open:** the running DGX process still has the old code; restart it on
+  `main` after merge (it resumes). `ssh spark` (`spark-6da7.local`) does not
+  resolve from the Mac; the DGX answers at its LAN address.
+
 ### 2026-12-02 — Stored page labels corrected; crawl run restarted after an oversized upsert (M11)
 
 - **Commit:** see branch `fix/wol-page-labels` (after `37fc80d`)

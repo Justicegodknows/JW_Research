@@ -22,10 +22,18 @@ class EmbeddingClient:
     exponential backoff (`retries` times). If it still fails and holds more
     than one text, the batch is split in half and each half is sent on its
     own, so one oversized batch cannot stop a long run.
+
+    When even a single text keeps failing, the provider is down rather than
+    the batch too big, so the client waits the outage out: it tries again
+    every few minutes (backoff capped at `outage_max_delay_seconds`) for up to
+    `outage_wait_seconds` in all before giving up. A 20-minute 503 outage at
+    Vlincta once stopped the crawl indexing overnight.
     """
 
     retries = 4
     backoff_seconds = 2.0
+    outage_wait_seconds = 6 * 3600.0
+    outage_max_delay_seconds = 300.0
 
     def __init__(
         self,
@@ -76,9 +84,28 @@ class EmbeddingClient:
             return self._embed_with_retries(texts)
         except TransientEmbeddingError:
             if len(texts) == 1:
-                raise
+                return self._wait_out_outage(texts)
             half = len(texts) // 2
             return self._embed_batch(texts[:half]) + self._embed_batch(texts[half:])
+
+    def _wait_out_outage(self, texts: List[str]) -> List[List[float]]:
+        waited = 0.0
+        delay = self.backoff_seconds * 2 ** self.retries
+        while True:
+            delay = min(delay, self.outage_max_delay_seconds)
+            if waited + delay > self.outage_wait_seconds:
+                # Give up: the last failure propagates.
+                return self._post(texts)
+            print(f"[embed] provider unavailable; waiting {delay:.0f} s (outage so far {waited / 60:.0f} min)", flush=True)
+            time.sleep(delay)
+            waited += delay
+            try:
+                vectors = self._post(texts)
+            except TransientEmbeddingError:
+                delay *= 2
+                continue
+            print(f"[embed] provider back after {waited / 60:.0f} min", flush=True)
+            return vectors
 
     def _embed_with_retries(self, texts: List[str]) -> List[List[float]]:
         delay = self.backoff_seconds
