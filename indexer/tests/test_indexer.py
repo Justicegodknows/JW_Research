@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
+import requests
 
 from indexer import embedder as embedder_module
 from indexer import pipeline, relabel
@@ -591,3 +592,20 @@ def test_graph_point_ids_are_stable():
     b = graph.points_of(doc, facts, "other-model")
     assert a[0]["id"] == b[0]["id"]
     assert a[0]["vector"] == {} and a[0]["payload"]["name_words"] == "paul"
+
+
+def test_graph_counts_a_failed_call_and_keeps_the_rest():
+    doc = graph.Document("book:x", "X", "", "book", "", "x.epub", "Paul wrote. " * 1200)
+
+    class Flaky:
+        model = "m"
+
+        def call(self, doc, part, parts, passage):
+            if part == 1:
+                raise requests.ConnectionError("HTTP 504")
+            return json.dumps({"entities": [{"name": "Paul", "type": "person", "quote": "Paul wrote."}], "relations": []})
+
+    facts, result = graph.extract_document(doc, Flaky())
+    assert result.segments >= 2
+    assert result.failed == 1 and result.invalid == 0
+    assert [e.key for e in facts.entities] == ["paul"]

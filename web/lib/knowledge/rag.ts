@@ -25,7 +25,7 @@ export const SNIPPET_CHARS = 700;
 const QUERY_CHARS = 400;
 
 const STOPWORDS = new Set(
-  "the and for are but not you all any can her was one our out his has had how its may new now old see who did get him let say she too use what when where which while with this that from they them then than there their these those have been were will would could should about into over under more most some such only also very just your does done each other does why whom tell explain mean means bible jehovah jehovah's witnesses".split(
+  "the and for are but not you all any can her was one our out his has had how its may new now old see who did get him let say she too use what when where which while with this that from they them then than there their these those have been were will would could should about into over under more most some such only also very just your does done each other why whom tell explain mean means bible jehovah witnesses don doesn didn isn aren wasn weren won wouldn couldn shouldn".split(
     " ",
   ),
 );

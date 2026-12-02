@@ -313,18 +313,28 @@ class Extractor:
     backoff_seconds = 4.0
 
     def __init__(self, model: str | None = None) -> None:
-        self.base_url = (setting("LLM_URL") or require("EMBED_URL")).rstrip("/")
-        self.api_key = setting("LLM_API_KEY") or require("EMBED_API_KEY")
+        self.base_url = (setting("KAG_LLM_URL") or setting("LLM_URL") or require("EMBED_URL")).rstrip("/")
+        self.api_key = setting("KAG_LLM_API_KEY") or setting("LLM_API_KEY") or require("EMBED_API_KEY")
         self.model = model or setting("KAG_EXTRACTION_MODEL") or "vlincta/auto"
+        self.max_tokens = int(setting("KAG_MAX_TOKENS") or "4000")
+        # "json_schema" (Vlincta's), or "json_object" with the schema in the
+        # prompt, for a server that does not take schemas (e.g. Ollama).
+        self.response_format = setting("KAG_RESPONSE_FORMAT") or "json_schema"
 
     def call(self, doc: Document, part: int, parts: int, passage: str) -> str:
+        system = SYSTEM_PROMPT
+        if self.response_format == "json_object":
+            fmt: dict = {"type": "json_object"}
+            system += "\n\nThe JSON Schema:\n" + json.dumps(SCHEMA["schema"], separators=(",", ":"))
+        else:
+            fmt = {"type": "json_schema", "json_schema": SCHEMA}
         body = {
             "model": self.model,
             "temperature": 0.0,
-            "max_tokens": 4000,
-            "response_format": {"type": "json_schema", "json_schema": SCHEMA},
+            "max_tokens": self.max_tokens,
+            "response_format": fmt,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system},
                 {"role": "user", "content": f"Passage {part} of {parts} from the file {doc.title or doc.key}:\n{passage}"},
             ],
         }
@@ -426,6 +436,7 @@ class DocResult:
     relations: int = 0
     dropped: int = 0
     invalid: int = 0
+    failed: int = 0
     segments: int = 0
 
 
@@ -434,10 +445,15 @@ def extract_document(doc: Document, extractor: Extractor, workers: int = 1) -> T
     spans = segments(doc.text)
     result = DocResult(segments=len(spans))
 
-    def one(index_span: Tuple[int, Tuple[int, int]]) -> Optional[Facts]:
+    def one(index_span: Tuple[int, Tuple[int, int]]) -> Optional[Facts] | Exception:
         index, (start, end) = index_span
         passage = doc.text[start:end]
-        data = parse_extraction(extractor.call(doc, index + 1, len(spans), passage))
+        try:
+            raw = extractor.call(doc, index + 1, len(spans), passage)
+        except Exception as error:  # noqa: BLE001 - counted; the document is retried on the next run
+            print(f"[extract] {doc.key} segment {index + 1}/{len(spans)} failed: {error}", flush=True)
+            return error
+        data = parse_extraction(raw)
         return None if data is None else facts_of(data, passage, start)
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -446,6 +462,9 @@ def extract_document(doc: Document, extractor: Extractor, workers: int = 1) -> T
     merged = Facts()
     seen_e, seen_r = set(), set()
     for facts in answers:
+        if isinstance(facts, Exception):
+            result.failed += 1
+            continue
         if facts is None:
             result.invalid += 1
             continue
@@ -509,21 +528,29 @@ def main(argv: Iterable[str] | None = None) -> None:
     store.ensure()
     state_path.parent.mkdir(parents=True, exist_ok=True)
 
-    count = 0
+    count = failures = 0
     for doc in docs:
         if doc.key in done:
             continue
         started = time.time()
         facts, result = extract_document(doc, extractor, args.workers)
         store.upsert(points_of(doc, facts, extractor.model))
-        with state_path.open("a", encoding="utf-8") as fh:
-            fh.write(doc.key + "\n")
+        # A document with a failed call is not logged: the next run tries it
+        # again (its stored facts are overwritten, ids being deterministic).
+        if result.failed == 0:
+            with state_path.open("a", encoding="utf-8") as fh:
+                fh.write(doc.key + "\n")
+        else:
+            failures += 1
         count += 1
         print(
             f"[graph] {doc.key}: {result.segments} segments, {result.entities} entities, {result.relations} relations, "
-            f"{result.dropped} dropped, {result.invalid} invalid answers, {time.time() - started:.0f} s",
+            f"{result.dropped} dropped, {result.invalid} invalid answers, {result.failed} failed calls, "
+            f"{time.time() - started:.0f} s",
             flush=True,
         )
+        if failures >= 10:
+            raise SystemExit("[graph] 10 documents had failed calls; stopping (the provider is likely down or too slow)")
         if args.limit_docs and count >= args.limit_docs:
             break
 
