@@ -12,6 +12,26 @@ export type Chunk = {
 
 const COLLECTION = process.env.QDRANT_COLLECTION || "jw_research";
 
+/**
+ * One REST call to Qdrant (`path` under the base URL, e.g.
+ * `/collections/jw_graph/points/scroll`); returns `result`. Used by the
+ * knowledge graph (lib/knowledge/kag.ts) and the collection checks.
+ */
+export async function qdrantRequest<T = unknown>(path: string, body?: Record<string, unknown>, method = body ? "POST" : "GET"): Promise<T> {
+  const base = process.env.QDRANT_URL;
+  if (!base) throw new Error("QDRANT_URL must be set");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (process.env.QDRANT_API_KEY) headers["api-key"] = process.env.QDRANT_API_KEY;
+  const res = await fetch(base.replace(/\/$/, "") + path, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(Number(process.env.QDRANT_TIMEOUT_MS || "10000")),
+  });
+  if (!res.ok) throw new Error(`Qdrant ${path} failed with status ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  return ((await res.json()) as { result: T }).result;
+}
+
 export async function qdrantSearch(
   vector: number[],
   topK: number,

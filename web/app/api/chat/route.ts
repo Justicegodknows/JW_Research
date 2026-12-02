@@ -4,9 +4,12 @@ import {
   streamText,
   type CoreMessage,
 } from "ai";
-import { buildPromptArtifacts, type ChatMessage } from "@/lib/prompt-assembly";
+import { buildPromptArtifacts, withKnowledge, type ChatMessage } from "@/lib/prompt-assembly";
 import { accessCookieFrom, hasAccess } from "@/lib/access";
-import { DOCUMENT_BUDGET_CHARS, selectPassages } from "@/lib/document-passages";
+import { budgetedTokens, documentsForQuestion, type AttachedDocument } from "@/lib/knowledge/cag";
+import { graphReady, queryGraphTool } from "@/lib/knowledge/kag";
+import { searchLibraryTool } from "@/lib/knowledge/rag";
+import { webFallbackEnabled } from "@/lib/knowledge/web";
 import { vlinctaTools } from "@/lib/vlincta-mcp";
 import {
   booleanSetting,
@@ -108,8 +111,6 @@ function buildFallbackModel(
   });
 }
 
-type AttachedDocument = { name: string; text: string };
-
 const MAX_DOCUMENTS = 3;
 const MAX_DOCUMENT_TEXT = 1_000_000;
 
@@ -122,19 +123,8 @@ function attachedDocuments(raw: unknown): AttachedDocument[] {
     .map((d) => ({ name: d.name.slice(0, 200), text: d.text.slice(0, MAX_DOCUMENT_TEXT) }));
 }
 
-function escapeAttr(value: string): string {
-  return value.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c] ?? c);
-}
-
-/** The attached documents, or their parts relevant to the question, for the system prompt. */
-function documentsBlock(documents: AttachedDocument[], question: string): string {
-  const budget = Math.floor(DOCUMENT_BUDGET_CHARS / documents.length);
-  const parts = documents.map((d) => {
-    const { text, whole } = selectPassages(d.text, question, budget);
-    const kind = whole ? "whole" : "excerpts relevant to the question";
-    return `<document name="${escapeAttr(d.name)}" content="${kind}">\n${text.replace(/<\/?(attached_documents|document)\b[^>]*>/gi, "")}\n</document>`;
-  });
-  return `\n\n<attached_documents>\n${parts.join("\n\n")}\n</attached_documents>`;
+function librarySearchEnabled(): boolean {
+  return !["false", "0", "no"].includes((process.env.JW_LIBRARY_SEARCH || "").trim().toLowerCase());
 }
 
 export async function POST(req: Request) {
@@ -162,20 +152,43 @@ export async function POST(req: Request) {
     );
     const documents = attachedDocuments(body.documents);
 
+    // The model's tools (vlincta-AI's knowledge layers, lib/knowledge/):
     // Vlincta's jw.org tools through its MCP server, when JW_TOOLS_ENABLED is
-    // on and /mcp answers (lib/vlincta-mcp.ts); otherwise none.
-    const tools = await vlinctaTools();
+    // on and /mcp answers (lib/vlincta-mcp.ts); search_library, searching the
+    // index again (RAG); query_graph, when the knowledge graph holds facts
+    // and JW_KAG_ENABLED is on (KAG).
+    const [webTools, graph] = await Promise.all([vlinctaTools(), graphReady()]);
+    const hasWebTools = Object.keys(webTools).length > 0;
+    const library = librarySearchEnabled();
+    const tools = {
+      ...webTools,
+      ...(library ? { search_library: searchLibraryTool() } : {}),
+      ...(graph ? { query_graph: queryGraphTool() } : {}),
+    };
     const hasTools = Object.keys(tools).length > 0;
 
     let system: string;
     let sources: Awaited<ReturnType<typeof buildPromptArtifacts>>["sources"];
     try {
-      ({ system, sources } = await buildPromptArtifacts(lastUser.content, { tools: hasTools, documents: documents.length > 0 }));
+      ({ system, sources } = await buildPromptArtifacts(lastUser.content, {
+        tools: hasWebTools,
+        library,
+        graph,
+        documents: documents.length > 0,
+        webFallback: hasWebTools && webFallbackEnabled(),
+      }));
     } finally {
       clearTimeout(preStreamTimer);
     }
 
-    if (documents.length > 0) system += documentsBlock(documents, lastUser.content);
+    // Attached documents: whole when they fit (CAG), else the passages that
+    // match the question (RAG); lib/knowledge/cag.ts.
+    if (documents.length > 0) {
+      const requestTokens = budgetedTokens(system) + budgetedTokens(messages.map((m) => m.content).join("\n"));
+      const { layer, block, tokens } = documentsForQuestion(documents, lastUser.content, requestTokens);
+      console.info("/api/chat documents", { layer, tokens, count: documents.length });
+      system = withKnowledge(system, block);
+    }
 
     // Stream the answer from the OpenAI-compatible LLM endpoint (Vlincta's
     // gateway in production).
@@ -206,8 +219,8 @@ export async function POST(req: Request) {
       frequencyPenalty: readOptionalNumberEnv("JW_CHAT_FREQUENCY_PENALTY"),
       maxRetries: 0,
       abortSignal: req.signal,
-      // With tools the model may search, read, then answer: at most 4 steps.
-      ...(hasTools ? { tools, maxSteps: 4 } : {}),
+      // With tools the model may search, read, then answer: at most 5 steps.
+      ...(hasTools ? { tools, maxSteps: 5 } : {}),
     });
 
     void result.text
