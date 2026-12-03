@@ -107,3 +107,19 @@ describe("vlinctaTools", () => {
     warn.mockRestore();
   });
 });
+
+describe("tool list cache", () => {
+  it("lists once, then keeps the last list when a refresh fails", async () => {
+    const calls: Array<{ method: string }> = [];
+    const ok = fakeMcp(calls as never);
+    expect(Object.keys(await vlinctaTools(ok))).toEqual(["jw_search", "jw_read_page", "current_time"]);
+    expect(Object.keys(await vlinctaTools(ok))).toHaveLength(3);
+    expect(calls.filter((c) => c.method === "tools/list")).toHaveLength(1);
+
+    const now = Date.now();
+    const spy = jest.spyOn(Date, "now").mockReturnValue(now + 31 * 60_000);
+    const down = (async () => new Response("bad gateway", { status: 502 })) as typeof fetch;
+    expect(Object.keys(await vlinctaTools(down))).toHaveLength(3);
+    spy.mockRestore();
+  });
+});

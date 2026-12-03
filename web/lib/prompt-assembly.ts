@@ -5,7 +5,7 @@ import { qdrantSearch } from "./qdrant";
 import { mmrRerank } from "./mmr";
 import { liveFetchAndIngest } from "./liveIngest";
 import { hybridEnabled, hybridSearch } from "./knowledge/rag";
-import { needsWebSearch, searchJw } from "./knowledge/web";
+import { minScore, needsWebSearch, searchJw } from "./knowledge/web";
 
 type ChatMessage = {
     role: "user" | "assistant" | "system";
@@ -37,6 +37,12 @@ export type SourceSummary = {
 export type PromptArtifacts = {
     system: string;
     sources: SourceSummary[];
+    /**
+     * Whether the prompt offers `search_library`: asked for, and the best
+     * indexed passage scores below the web-search threshold. With good
+     * passages the model called it anyway, a whole extra model call (~6 s).
+     */
+    library: boolean;
 };
 
 type PromptCacheParams = {
@@ -598,8 +604,9 @@ function createPromptAssembler(deps: PromptAssemblerDeps, cache = defaultCache) 
 
                 // jw.org pages first when the index is unlikely to hold the
                 // answer; they are numbered and listed like indexed pages.
+                const best = raw.reduce((m, c) => Math.max(m, c.score ?? 0), 0);
+                const library = Boolean(options.library) && (raw.length === 0 || best < minScore());
                 if (options.webFallback && deps.searchJw) {
-                    const best = raw.reduce((m, c) => Math.max(m, c.score ?? 0), 0);
                     if (needsWebSearch(prompt, raw.length > 0 ? best : undefined)) {
                         const pages = await deps.searchJw(prompt);
                         const urls = new Set(pages.map((p) => p.url));
@@ -628,11 +635,12 @@ function createPromptAssembler(deps: PromptAssemblerDeps, cache = defaultCache) 
                 return {
                     system: buildSystemPrompt(contextBlock, {
                         tools: options.tools,
-                        library: options.library,
+                        library,
                         graph: options.graph,
                         documents: options.documents,
                     }),
                     sources,
+                    library,
                 };
             });
         },

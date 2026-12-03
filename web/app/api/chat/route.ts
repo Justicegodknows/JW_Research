@@ -10,7 +10,7 @@ import { budgetedTokens, documentsForQuestion, type AttachedDocument } from "@/l
 import { graphReady, queryGraphTool } from "@/lib/knowledge/kag";
 import { searchLibraryTool } from "@/lib/knowledge/rag";
 import { webFallbackEnabled } from "@/lib/knowledge/web";
-import { vlinctaTools } from "@/lib/vlincta-mcp";
+import { toolsEnabled, vlinctaTools } from "@/lib/vlincta-mcp";
 import {
   booleanSetting,
   numberSetting,
@@ -155,31 +155,37 @@ export async function POST(req: Request) {
     // The model's tools (vlincta-AI's knowledge layers, lib/knowledge/):
     // Vlincta's jw.org tools through its MCP server, when JW_TOOLS_ENABLED is
     // on and /mcp answers (lib/vlincta-mcp.ts); search_library, searching the
-    // index again (RAG); query_graph, when the knowledge graph holds facts
-    // and JW_KAG_ENABLED is on (KAG).
-    const [webTools, graph] = await Promise.all([vlinctaTools(), graphReady()]);
-    const hasWebTools = Object.keys(webTools).length > 0;
-    const library = librarySearchEnabled();
-    const tools = {
-      ...webTools,
-      ...(library ? { search_library: searchLibraryTool() } : {}),
-      ...(graph ? { query_graph: queryGraphTool() } : {}),
-    };
-    const hasTools = Object.keys(tools).length > 0;
-
-    let system: string;
-    let sources: Awaited<ReturnType<typeof buildPromptArtifacts>>["sources"];
-    try {
-      ({ system, sources } = await buildPromptArtifacts(lastUser.content, {
-        tools: hasWebTools,
-        library,
+    // index again (RAG), offered only when the indexed passages are weak;
+    // query_graph, when the knowledge graph holds facts and JW_KAG_ENABLED is
+    // on (KAG). Vlincta's tool list is fetched while retrieval runs.
+    const webToolsPending = vlinctaTools();
+    const graph = await graphReady();
+    const assemble = (withWebTools: boolean) =>
+      buildPromptArtifacts(lastUser.content, {
+        tools: withWebTools,
+        library: librarySearchEnabled(),
         graph,
         documents: documents.length > 0,
-        webFallback: hasWebTools && webFallbackEnabled(),
-      }));
+        webFallback: withWebTools && webFallbackEnabled(),
+      });
+
+    let artifacts: Awaited<ReturnType<typeof buildPromptArtifacts>>;
+    let webTools: Awaited<typeof webToolsPending>;
+    try {
+      [artifacts, webTools] = await Promise.all([assemble(toolsEnabled()), webToolsPending]);
+      // /mcp failed: build the prompt again without the tools it names.
+      if (toolsEnabled() && Object.keys(webTools).length === 0) artifacts = await assemble(false);
     } finally {
       clearTimeout(preStreamTimer);
     }
+    let { system } = artifacts;
+    const { sources } = artifacts;
+    const tools = {
+      ...webTools,
+      ...(artifacts.library ? { search_library: searchLibraryTool() } : {}),
+      ...(graph ? { query_graph: queryGraphTool() } : {}),
+    };
+    const hasTools = Object.keys(tools).length > 0;
 
     system = withKnowledge(system, todayNote());
 
