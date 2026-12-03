@@ -31,6 +31,21 @@ Rules:
 
 ## Entries
 
+### 2026-12-03 — Stronger date note; stale tabs explain the old replies (M5)
+
+- **Commit:** branch `date-note`
+- **Built / changed:**
+  - The `<today>` note (`todayNote`, `web/lib/prompt-assembly.ts`) now says a date before today is past and must be written in the past tense, even when a page says "this year … will be". It also says to compare every date with today, and to give the next date when a passage holds it.
+  - The owner still saw empty replies and `【2】` on theocracy.me at 19:07. Production served the 15:11 deployment, which has the fixes. The same two-step stream (generated with ai's `MockLanguageModelV1`, played to the local app in Chromium through Playwright) showed one reply and a linked citation. So the tab was running the code it had loaded before the deploys; a hard reload fixes it.
+- **Files:** `web/lib/prompt-assembly.ts`
+- **Verified:** "when is the memorial this year" through the app's code on the DGX, pinned `openai/gpt-oss-120b`, temperature 0.7.
+  - Old note: 2 of 3 answers said the date had passed.
+  - New note, two batches of 6: 6 of 6, then 5 of 6 (with the date also in the question).
+  - Only 1 or 2 in 6 gave the next date (22 March 2027), although it was source 1.
+  - Asking the model to look through every passage made it search and read jw.org first: two or three extra model calls, and one wrong date. Not kept.
+  - `cd web && npx jest` → 96 passed, 4 skipped.
+- **Open:** the model often calls `jw_read_page` or `jw_search` for date questions even with the answer in the passages; each call is another model step (3–6 s).
+
 ### 2026-12-03 — Pin the chat model at Vlincta's gateway (M5)
 
 - **Commit:** branch `pin-model`
