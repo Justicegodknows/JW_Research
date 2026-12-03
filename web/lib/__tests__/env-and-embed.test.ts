@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { embedDimensions, embeddingEndpoints, embedQuery } from "../embed";
 import {
   booleanSetting,
+  llmPinHeaders,
   numberSetting,
   requireSetting,
   setting,
@@ -82,6 +83,30 @@ describe("settings", () => {
     expect(booleanSetting("LLM_USE_FALLBACK_MODEL", false)).toBe(false);
     process.env.LLM_USE_FALLBACK_MODEL = "YES";
     expect(booleanSetting("LLM_USE_FALLBACK_MODEL", false)).toBe(true);
+  });
+});
+
+describe("pinning the chat model at Vlincta", () => {
+  beforeEach(() => {
+    process.env.LLM_URL = "https://api.vlincta.example/openai/v1";
+  });
+
+  it("sends X-Vlincta-Pin for a named model when LLM_PIN_MODEL is on", () => {
+    process.env.LLM_PIN_MODEL = "true";
+    expect(llmPinHeaders("openai/gpt-oss-120b")).toEqual({ "X-Vlincta-Pin": "true" });
+  });
+
+  it("sends nothing when off, or for vlincta/auto, which cannot be pinned", () => {
+    delete process.env.LLM_PIN_MODEL;
+    expect(llmPinHeaders("openai/gpt-oss-120b")).toBeUndefined();
+    process.env.LLM_PIN_MODEL = "true";
+    expect(llmPinHeaders("vlincta/auto")).toBeUndefined();
+  });
+
+  it("is ignored until the LLM group uses its new names", () => {
+    delete process.env.LLM_URL;
+    process.env.LLM_PIN_MODEL = "true";
+    expect(llmPinHeaders("openai/gpt-oss-120b")).toBeUndefined();
   });
 });
 

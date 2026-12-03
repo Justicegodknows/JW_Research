@@ -80,3 +80,19 @@ export function booleanSetting(name: string, defaultValue = false): boolean {
   if (raw === undefined) return defaultValue;
   return ["true", "1", "yes"].includes(raw.toLowerCase());
 }
+
+/**
+ * Headers that pin the chat model at Vlincta's gateway. Without them the
+ * gateway routes every call itself, and a model name only sets its fallback
+ * (vlincta-AI `pinned_model_for`, ADR 0047 D2): answers came from
+ * gpt-oss-120b, gemma-4-26b or mistral-small-3.2 from call to call. With
+ * LLM_PIN_MODEL=true and a named model, `X-Vlincta-Pin: true` makes the
+ * gateway use exactly that model, with no fallback. Never sent for
+ * `vlincta/auto`, which the gateway refuses to pin (400 pin_needs_a_model).
+ */
+export function llmPinHeaders(model: string): Record<string, string> | undefined {
+  if (!booleanSetting("LLM_PIN_MODEL", false)) return undefined;
+  const name = model.trim();
+  if (!name || name === "vlincta/auto") return undefined;
+  return { "X-Vlincta-Pin": "true" };
+}

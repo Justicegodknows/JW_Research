@@ -13,6 +13,7 @@ import { webFallbackEnabled } from "@/lib/knowledge/web";
 import { toolsEnabled, vlinctaTools } from "@/lib/vlincta-mcp";
 import {
   booleanSetting,
+  llmPinHeaders,
   numberSetting,
   requireSetting,
 } from "@/lib/env";
@@ -200,14 +201,15 @@ export async function POST(req: Request) {
 
     // Stream the answer from the OpenAI-compatible LLM endpoint (Vlincta's
     // gateway in production).
+    const useFallback = booleanSetting("LLM_USE_FALLBACK_MODEL", false);
+    const modelName = requireSetting(useFallback ? "LLM_FALLBACK_MODEL" : "LLM_MODEL");
     const provider = createOpenAI({
       baseURL: requireSetting("LLM_URL"),
       apiKey: requireSetting("LLM_API_KEY"),
+      headers: llmPinHeaders(modelName),
     });
 
-    const activeModel = booleanSetting("LLM_USE_FALLBACK_MODEL", false)
-      ? buildFallbackModel(provider, requireSetting("LLM_FALLBACK_MODEL"))
-      : provider(requireSetting("LLM_MODEL"));
+    const activeModel = useFallback ? buildFallbackModel(provider, modelName) : provider(modelName);
 
     // Tool-call steps of earlier answers come back as assistant messages
     // with no text; they carry nothing for the model.
