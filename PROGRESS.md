@@ -31,6 +31,24 @@ Rules:
 
 ## Entries
 
+### 2026-12-03 — Pin the chat model at Vlincta's gateway (M5)
+
+- **Commit:** branch `pin-model`
+- **Built / changed:**
+  - With `LLM_PIN_MODEL=true` and a named `LLM_MODEL` (or fallback model), the chat sends `X-Vlincta-Pin: true` (`llmPinHeaders`, `web/lib/env.ts`). The header is never sent for `vlincta/auto`, and is ignored until the LLM group uses its new names.
+  - Why: Vlincta's gateway routes every call itself unless the header is sent. A model name alone only sets its fallback (vlincta-AI `apps/api/src/vlincta_api/gateway_translation.py`, `pinned_model_for`, ADR 0047 D2), so answers came from gpt-oss-120b, gemma-4-26b or mistral-small-3.2 from call to call. A pinned call uses exactly that model, with no fallback: if the model's provider fails, the call fails.
+  - No change was needed in vlincta-AI.
+- **Files:** `web/lib/env.ts`, `web/app/api/chat/route.ts`, `web/lib/__tests__/env-and-embed.test.ts`, `web/.env.example`
+- **Verified:**
+  - `cd web && npx jest` → 96 passed, 4 skipped. `npx tsc --noEmit` → clean.
+  - Against Vlincta from the DGX, with the JW_Research key:
+    - `vlincta/auto` with the header: HTTP 400, "cannot be pinned", as expected.
+    - Pinned `openai/gpt-oss-120b`, 9 calls: every call that answered came from gpt-oss-120b, first text in 2–4 s. 2 of the 4 calls without tools dropped the connection (after 10 s and 226 s).
+    - Unpinned calls also dropped (1 of 4), so the drops are the gateway's, not the pin's.
+- **Open:**
+  - Production needs `LLM_MODEL=openai/gpt-oss-120b` and `LLM_PIN_MODEL=true` in Vercel. Then check a question on theocracy.me.
+  - Vlincta's gateway dropped connections during the test, pinned and unpinned alike.
+
 ### 2026-12-03 — Chat temperature 0.7: answers no longer turn to gibberish (M5)
 
 - **Commit:** branch `chat-temperature`
