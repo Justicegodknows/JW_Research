@@ -31,6 +31,22 @@ Rules:
 
 ## Entries
 
+### 2026-12-03 — Faster start: cached tool list, search_library only when needed (M5)
+
+- **Commit:** branch `faster-start`
+- **Built / changed:**
+  - Latency measured on the DGX against production services (Qdrant there is local, so production's Qdrant adds the tunnel): embedding 0.4–1.8 s, hybrid search ~0.07 s, Vlincta's tool list 0.9–1.6 s on every request, the jw.org search ~3 s when it runs. The model is the rest. When Vlincta's gateway routes `vlincta/auto` to `gpt-oss-120b`, the first word arrives in 2–6 s and the answer is done in 6–8 s. When it routes to `gemma-4-26b-a4b-it`, the first word takes 27–39 s (up to 2,048 hidden reasoning tokens). One direct call gave nothing in 5 min. The gateway still ignores the requested model. Through the app's path the first word came after 2.8, 15, 15.7, 29 and 34 s on different questions.
+  - Vlincta's tool list is cached 30 min (was 60 s, which rarely outlived a serverless instance between questions); a failed refresh keeps the last list. The route fetches it while retrieval runs instead of before.
+  - `search_library` is offered only when the best indexed match scores below `JW_WEB_FALLBACK_MIN_SCORE` (0.6). On the Memorial question (best 0.66) the model had called it although the passages answered, which cost a whole extra model call (~6 s). The assembler decides and returns `library`; the system prompt mentions the tool only then.
+- **Files:** `web/lib/{vlincta-mcp,prompt-assembly}.ts`, `web/app/api/chat/route.ts`, `web/lib/__tests__/{vlincta-mcp,knowledge}.test.ts`, `CLAUDE.md`
+- **Verified:**
+  - `cd web && npx jest` → 93 passed, 4 skipped.
+  - `npx tsc --noEmit` → clean.
+  - Not measured on production after the change.
+- **Open:**
+  - Most of the wait is the gateway's routing; fixing it is on Vlincta's side (stop sending `vlincta/auto` to gemma with long hidden reasoning, or honour a pinned model).
+  - Untested: whether the crawl indexing's embedding calls (~570 files/min on the same key) slow the gateway.
+
 ### 2026-12-03 — One reply per answer, 【n】 citations, today's date (M5)
 
 - **Commit:** branch `answer-fixes`

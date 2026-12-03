@@ -232,6 +232,35 @@ describe("jw.org web search before answering", () => {
   });
 });
 
+describe("search_library offer", () => {
+  const assemblerWith = (score: number) =>
+    createPromptAssembler(
+      {
+        embedQuery: async () => [1, 0],
+        qdrantSearch: async () => [chunk("a", score, { title: "Mephibosheth" })],
+        mmrRerank: (_q, c, k) => c.slice(0, k),
+        liveFetchAndIngest: async () => undefined as never,
+      },
+      createAsyncLRUCache({ maxEntries: 4, ttlMs: 1000 }),
+    );
+
+  it("is left out when the indexed passages are good", async () => {
+    const { system, library } = await assemblerWith(0.82).buildPromptArtifacts("Who was Mephibosheth?", { library: true });
+    expect(library).toBe(false);
+    expect(system).not.toContain("search_library");
+  });
+
+  it("is offered when the best passage is weak", async () => {
+    const { system, library } = await assemblerWith(0.52).buildPromptArtifacts("Who was Mephibosheth?", { library: true });
+    expect(library).toBe(true);
+    expect(system).toContain("search_library");
+  });
+
+  it("is never offered when turned off", async () => {
+    expect((await assemblerWith(0.3).buildPromptArtifacts("q", { library: false })).library).toBe(false);
+  });
+});
+
 describe("system prompt tools", () => {
   it("describes the library and graph tools without claiming web search", () => {
     const prompt = buildSystemPrompt("[1] x", { library: true, graph: true });

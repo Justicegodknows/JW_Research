@@ -32,7 +32,9 @@ export const MODEL_TOOL_NAMES: Record<AllowedTool, string> = {
 const JW_HOSTS = new Set(["www.jw.org", "jw.org", "wol.jw.org"]);
 const PROTOCOL_VERSION = "2025-06-18";
 const RESULT_CHARS = 12_000;
-const LIST_TTL_MS = 60_000;
+// Vlincta's tool list rarely changes, and listing it costs 0.9–1.6 s; a short
+// cache seldom survived between questions on a serverless instance.
+const LIST_TTL_MS = 30 * 60_000;
 const CALL_TIMEOUT_MS = 30_000;
 
 type McpTool = { name: string; description?: string; inputSchema?: Record<string, unknown> };
@@ -148,7 +150,14 @@ let cache: { at: number; tools: McpTool[] } | null = null;
 
 async function listAllowed(fetchImpl: typeof fetch): Promise<McpTool[]> {
   if (cache && Date.now() - cache.at < LIST_TTL_MS) return cache.tools;
-  const result = await mcpRequest("tools/list", {}, undefined, fetchImpl);
+  let result: Record<string, unknown>;
+  try {
+    result = await mcpRequest("tools/list", {}, undefined, fetchImpl);
+  } catch (err) {
+    // A failed refresh keeps the last list rather than dropping the tools.
+    if (cache) return cache.tools;
+    throw err;
+  }
   const all = Array.isArray(result.tools) ? (result.tools as McpTool[]) : [];
   const tools = all.filter((t) => (ALLOWED_TOOLS as readonly string[]).includes(t.name));
   cache = { at: Date.now(), tools };
