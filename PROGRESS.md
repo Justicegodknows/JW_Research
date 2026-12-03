@@ -31,6 +31,47 @@ Rules:
 
 ## Entries
 
+### 2026-12-02 — Vlincta's RAG, CAG and KAG layers; jw.org search before answering (M5)
+
+- **Commit:** branch `knowledge-layers`
+- **Built / changed:**
+  - Ported vlincta-AI's knowledge layers into `web/lib/knowledge/`.
+    - RAG: `search_library` tool and hybrid search (vector plus keyword, fused by reciprocal rank).
+    - CAG: attached documents go whole when they fit 64k budgeted tokens, all or nothing.
+    - KAG: `query_graph` over a new `jw_graph` collection, filled by `python -m indexer.graph`, which uses Vlincta's `kag-extract-v4` prompt verbatim.
+    - Vlincta's eval-score selector, ledger and workspaces were not ported. With no published scores, Vlincta's selector also defaults to RAG.
+  - jw.org search before answering (`web/lib/knowledge/web.ts`): it runs when the question is about something recent or the best indexed match scores below 0.6. Thresholds come from production samples: covered questions score 0.65–0.85, an off-topic one 0.52, and "When is the Memorial this year?" 0.66 with a 1981 hit.
+  - Production:
+    - full-text index on `text` in `jw_research_v2`, on disk (`infra/create-text-index.sh`), built over 217,613 points
+    - Vercel production `JW_TOOLS_ENABLED=true` and `JW_HYBRID_SEARCH=true`
+    - `JW_KAG_ENABLED` left off
+- **Files:**
+  - `web/lib/knowledge/{rag,cag,kag,web}.ts`
+  - `web/lib/{prompt-assembly,mmr,qdrant}.ts`
+  - `web/app/api/chat/route.ts`
+  - `web/lib/__tests__/knowledge.test.ts`
+  - `indexer/indexer/graph.py`, `indexer/tests/test_indexer.py`
+  - `infra/create-text-index.sh`
+  - `web/.env.example`, `indexer/.env.example`, `CLAUDE.md`
+- **Verified:**
+  - `cd web && npx jest` → 82 passed, 4 skipped.
+  - `npx tsc --noEmit` → clean.
+  - `cd indexer && python -m pytest -q` → 30 passed.
+  - Hybrid search on production (DGX): vector top-500 in 5–15 ms, keyword half in 3–12 ms. For "Who was Mephibosheth?" the keyword half adds 35 chunks the vector top 50 missed.
+  - Vlincta's `web_search` through `/mcp` found the 2026 convention pages that the index lacks.
+  - `vlincta/auto` accepts `response_format: json_schema` (it routed to `openai/gpt-oss-120b`).
+  - KAG on one issue of *Awake!* (8 segments): no facts yet. Vlincta's gateway answers every chat call with `openai/gpt-oss-120b`, whatever model is asked for (checked: `groq/llama-3.3-70b-versatile` and `openai/qwen3-235b-a22b-instruct-2507` both came back as gpt-oss). It refuses `reasoning_effort` (400) and cuts calls at 60 s (504). An exhaustive segment spends its 4,000-token budget before finishing the JSON (`finish_reason: length`), or times out. The extractor now counts a failed call and leaves that document for the next run (it stops after 10 such documents).
+  - KAG on the same issue through the DGX's Ollama (`gpt-oss:120b`, `KAG_MAX_TOKENS=12000`, `json_schema`), 2026-12-03:
+    - One segment alone takes 118–132 s (about 4,000 prompt and 2,200 completion tokens).
+    - With `--workers 2` Ollama runs one call at a time, so the second call waits; 3 of the 8 segments hit the 300 s read timeout on every retry. The whole issue took 82 min.
+    - The 5 answered segments gave 205 entities and 88 relations kept, 107 dropped (quotes not found in the segment). Most kept facts are sound ("Plato — was born in — Athens", "Patricia — crossed — Sahara Desert"); some are weak ("due compensation — to — parents") and some types are wrong (a verse typed as a date).
+    - The real `queryGraph(qdrantGraph, …)` against that test collection answered "Patricia", "Plato" (hop 2 reached the Academy's dates) and "Spain" with quoted facts. The test collection was deleted afterwards.
+- **Open:**
+  - KAG extraction works on the DGX's Ollama but is slow: about 2 min a segment, one at a time (`--workers 1`, the default). The 256 books are 10,500 segments, about 59M characters: roughly 15 days of continuous running. The crawl (more than a million segments) is out of reach this way. Vlincta's gateway stays unusable for it unless it honours the requested model and allows calls over 60 s.
+  - The empty `jw_graph` collection exists in production Qdrant.
+  - Turn on `JW_KAG_ENABLED` once the graph holds the books.
+  - Hybrid search and the jw.org search are untested in the deployed app until a signed-in question is asked.
+
 ### 2026-12-02 — Indexer waits out embedding outages (M5)
 
 - **Commit:** `uncommitted`

@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
+import requests
 
 from indexer import embedder as embedder_module
 from indexer import pipeline, relabel
@@ -527,3 +528,91 @@ def test_parallel_workers_record_files_in_order_and_stop_at_a_failure(monkeypatc
     monkeypatch.setattr(pipeline, "upsert_chunks", lambda *a, **k: None)
     pipeline.run_once(**_args(raw, state2, _CountingEmbed(), workers=4))
     assert len(state2.read_text().splitlines()) == 12
+
+
+# --- KAG: knowledge graph extraction (indexer/graph.py) ---------------------
+
+from indexer import graph  # noqa: E402
+
+
+def test_graph_keys_follow_vlincta():
+    assert graph.name_key("  “The  Apostle Paul.” ") == "the apostle paul"
+    assert graph.predicate_key("Wrote_To  ") == "wrote to"
+
+
+def test_graph_segments_cut_at_whitespace_with_overlap():
+    text = ("word " * 3000).strip()
+    spans = graph.segments(text, size=6000, overlap=300)
+    assert spans[0][0] == 0 and spans[-1][1] == len(text)
+    for (s1, e1), (s2, _e2) in zip(spans, spans[1:]):
+        assert e1 - s1 <= 6000
+        assert text[e1] == " "
+        assert s2 == e1 - 300
+
+
+def test_graph_rejects_a_malformed_answer_whole():
+    good = {"entities": [{"name": "Paul", "type": "person", "quote": "Paul wrote"}], "relations": []}
+    assert graph.parse_extraction(json.dumps(good)) == good
+    assert graph.parse_extraction("```json\n" + json.dumps(good) + "\n```") == good
+    bad_type = {"entities": [{"name": "Paul", "type": "apostle", "quote": "q"}], "relations": []}
+    extra_key = {"entities": [], "relations": [], "notes": "x"}
+    assert graph.parse_extraction(json.dumps(bad_type)) is None
+    assert graph.parse_extraction(json.dumps(extra_key)) is None
+    assert graph.parse_extraction("not json") is None
+
+
+def test_graph_keeps_only_grounded_facts():
+    segment = "Paul wrote the letter\nto the Romans while in Corinth."
+    data = {
+        "entities": [
+            {"name": "Paul", "type": "person", "quote": "Paul wrote"},
+            {"name": "Romans", "type": "document", "quote": "letter to the Romans"},
+            {"name": "Corinth", "type": "place", "quote": "in Corinth"},
+            {"name": "Rome", "type": "place", "quote": "in Rome"},
+        ],
+        "relations": [
+            {"subject": "Paul", "predicate": "Wrote", "object": "Romans", "quote": "Paul wrote the letter to the Romans"},
+            {"subject": "Paul", "predicate": "visited", "object": "Rome", "quote": "Paul wrote"},
+            {"subject": "Paul", "predicate": "was in", "object": "Corinth", "quote": "nowhere in the text"},
+        ],
+    }
+    facts = graph.facts_of(data, segment, offset=100)
+    assert [e.key for e in facts.entities] == ["paul", "romans", "corinth"]
+    assert [(r.subject_key, r.predicate, r.object_key) for r in facts.relations] == [("paul", "wrote", "romans")]
+    # The quote spans a newline in the passage; its span is in document positions.
+    rel = facts.relations[0]
+    assert rel.start == 100 and segment[rel.start - 100 : rel.end - 100] == "Paul wrote the letter\nto the Romans"
+    assert facts.dropped == 3
+
+
+def test_graph_point_ids_are_stable():
+    doc = graph.Document("https://wol.jw.org/x", "T", "P", "web", "https://wol.jw.org/x", "", "Paul wrote")
+    facts = graph.Facts(entities=[graph.Entity("Paul", "paul", "person", "Paul", 0, 4)])
+    a = graph.points_of(doc, facts, "m")
+    b = graph.points_of(doc, facts, "other-model")
+    assert a[0]["id"] == b[0]["id"]
+    assert a[0]["vector"] == {} and a[0]["payload"]["name_words"] == "paul"
+
+
+def test_graph_counts_a_failed_call_and_keeps_the_rest():
+    doc = graph.Document("book:x", "X", "", "book", "", "x.epub", "Paul wrote. " * 1200)
+
+    class Flaky:
+        model = "m"
+
+        def call(self, doc, part, parts, passage):
+            if part == 1:
+                raise requests.ConnectionError("HTTP 504")
+            return json.dumps({"entities": [{"name": "Paul", "type": "person", "quote": "Paul wrote."}], "relations": []})
+
+    facts, result = graph.extract_document(doc, Flaky())
+    assert result.segments >= 2
+    assert result.failed == 1 and result.invalid == 0
+    assert [e.key for e in facts.entities] == ["paul"]
+
+
+def test_graph_locates_a_quote_across_epub_line_breaks():
+    segment = "as he did (\nGenesis 42:1-5\n; 45:9-11) for them."
+    span = graph.locate("(Genesis 42:1-5; 45:9-11)", segment)
+    assert span is not None and segment[span[0] : span[1]] == "(\nGenesis 42:1-5\n; 45:9-11)"
+    assert graph.locate("Jacob … moved to Egypt", "Jacob and his family moved to Egypt") is None
