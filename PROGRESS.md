@@ -31,6 +31,18 @@ Rules:
 
 ## Entries
 
+### 2026-12-03 — Chat temperature 0.7: answers no longer turn to gibberish (M5)
+
+- **Commit:** branch `chat-temperature`
+- **Built / changed:**
+  - The default chat temperature (`JW_CHAT_TEMPERATURE`, unset in production) is now 0.7, was 1.25.
+  - Cause: "give me a detailed explanation of the history of Jehovah's witnesses" came back garbled, citing [4] with two sources and ending in `}}}}`. Vlincta's gateway now routes `vlincta/auto` to `openai/mistral-small-3.2-24b-instruct-2506`. At 1.25 that model drifts into random words and scripts partway through an answer.
+- **Files:** `web/app/api/chat/route.ts`, `web/.env.example`
+- **Verified:** that question 6 times through the app's own code on the DGX, against Vlincta, all answered by mistral-small-3.2:
+  - at 1.25: all 3 degenerated (1,494–25,673 chars, ending in mixed-language noise; one ran 40 s)
+  - at 0.7: all 3 coherent and complete (2,282–3,359 chars, 7–9 s)
+- **Open:** the gateway's routing still changes the answering model from call to call (gpt-oss-120b, gemma-4-26b, mistral-small-3.2); pinning one is on Vlincta's side.
+
 ### 2026-12-03 — Faster start: cached tool list, search_library only when needed (M5)
 
 - **Commit:** branch `faster-start`

@@ -222,7 +222,10 @@ export async function POST(req: Request) {
       model: activeModel,
       system,
       messages: coreMessages,
-      temperature: Number(process.env.JW_CHAT_TEMPERATURE || "1.25"),
+      // 0.7: Vlincta's gateway routes vlincta/auto to several models; at 1.25
+      // mistral-small-3.2-24b drifted into gibberish mid-answer (PROGRESS.md
+      // 2026-12-03).
+      temperature: Number(process.env.JW_CHAT_TEMPERATURE || "0.7"),
       // Sent only when set; the Vlincta gateway refuses these fields.
       topP: readOptionalNumberEnv("JW_CHAT_TOP_P"),
       topK: readOptionalNumberEnv("JW_CHAT_TOP_K"),
