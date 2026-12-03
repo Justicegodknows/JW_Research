@@ -401,7 +401,7 @@ function todayNote(now: Date = new Date(), timeZone: string = process.env.JW_TIM
         day = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(now);
     }
     return `<today>
-Today is ${day}. When the question is about when something happens ("this year", "next", "when is"), say whether this year's date has already passed, and if it has, give the next date when the passages hold it.
+Today is ${day}. A date before today is in the past: write about it in the past tense ("was held on"), never as upcoming, even when a page says "this year … will be". Before giving any date in an answer, compare it with today. When the question asks when something happens ("this year", "next", "when is") and this year's date is before today, say that it has already passed. If a numbered passage gives the next date (a source may be titled with it), give that date too, with its citation.
 </today>`;
 }
 
