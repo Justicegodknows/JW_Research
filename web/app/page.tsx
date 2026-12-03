@@ -18,6 +18,7 @@ import { Starters } from "@/components/portal/starters";
 import { BrandMark } from "@/components/portal/ui/brand-mark";
 import { friendlyChatError } from "@/lib/chat-errors";
 import { chatStore, type SavedMessage } from "@/lib/chat-store";
+import { mergeAssistantSteps } from "@/lib/chat-turns";
 import { cn } from "@/lib/utils";
 import { CONTENT_COL, FOCUS_RING, HEADLINE } from "@/lib/ui/tokens";
 
@@ -41,6 +42,11 @@ function chatUrl(id: string | null): string {
 
 function newChatId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** A message with its text as a string (tool-call steps have none). */
+function textOnly<T extends { content: unknown }>(m: T): T & { content: string } {
+  return { ...m, content: typeof m.content === "string" ? m.content : "" };
 }
 
 type SourcesByMessageId = Record<string, Source[]>;
@@ -112,8 +118,7 @@ export default function ChatPage() {
     if (isLoading || !activeChatId || messages.length === 0) return;
     const sig = signature(activeChatId, messages, sourcesByMsg);
     if (sig === savedSignatureRef.current) return;
-    const saved: SavedMessage[] = messages
-      .filter((m) => m.role === "user" || m.role === "assistant")
+    const saved: SavedMessage[] = mergeAssistantSteps(messages.filter((m) => m.role === "user" || m.role === "assistant").map(textOnly))
       .map((m) => ({
         id: m.id,
         role: m.role as SavedMessage["role"],
@@ -169,8 +174,7 @@ export default function ChatPage() {
 
   const turns: Turn[] = React.useMemo(
     () =>
-      messages
-        .filter((m) => m.role === "user" || m.role === "assistant")
+      mergeAssistantSteps(messages.filter((m) => m.role === "user" || m.role === "assistant").map(textOnly))
         .map((m) => ({
           id: m.id,
           role: m.role as Turn["role"],
