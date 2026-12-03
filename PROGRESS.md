@@ -31,6 +31,20 @@ Rules:
 
 ## Entries
 
+### 2026-12-03 — One reply per answer, 【n】 citations, today's date (M5)
+
+- **Commit:** branch `answer-fixes`
+- **Built / changed:**
+  - With tools on, useChat (ai 4.0) kept each tool step as its own assistant message, so the chat showed empty "JW Research" replies above the answer. Consecutive assistant messages now merge into one turn under the last message's id, where its sources are stored (`web/lib/chat-turns.ts`), both on screen and in saved chats. The route drops empty assistant messages before sending the history to the model.
+  - gpt-oss cites as `【2】` or `【2†L4-L9】`; these now become `[2]` citations (`normalizeCitations`, `web/lib/markdown-text.ts`).
+  - The model gets today's date (`todayNote`, `<today>` before the per-question `<context>`; `JW_TIME_ZONE`, default Europe/Berlin), and is told to say when this year's date has passed and give the next one. Asked on 2026-12-03, "When is the Memorial this year?" had answered 2 April 2026 with no word that it was past, although 22 March 2027 was among its sources.
+- **Files:** `web/lib/{chat-turns,markdown-text,prompt-assembly}.ts`, `web/app/page.tsx`, `web/app/api/chat/route.ts`, `web/components/portal/chat/markdown.tsx`, `web/lib/__tests__/chat-turns.test.ts`, `web/.env.example`
+- **Verified:**
+  - `cd web && npx jest` → 89 passed, 4 skipped.
+  - `npx tsc --noEmit` → clean.
+  - Not checked in a browser: reproducing the tool steps needs the production tools and a signed-in session.
+- **Open:** check the Memorial question again on theocracy.me after deploy.
+
 ### 2026-12-02 — Vlincta's RAG, CAG and KAG layers; jw.org search before answering (M5)
 
 - **Commit:** branch `knowledge-layers`

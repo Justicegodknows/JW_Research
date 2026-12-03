@@ -382,6 +382,23 @@ function withKnowledge(system: string, block: string): string {
     return at < 0 ? `${system}\n\n${block}` : `${system.slice(0, at)}\n${block}\n${system.slice(at)}`;
 }
 
+/**
+ * Today's date for the model, placed before the per-question <context> like
+ * the documents block. Without it the model cannot tell "this year's"
+ * Memorial has already passed. Time zone: JW_TIME_ZONE, default Europe/Berlin.
+ */
+function todayNote(now: Date = new Date(), timeZone: string = process.env.JW_TIME_ZONE || "Europe/Berlin"): string {
+    let day: string;
+    try {
+        day = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone }).format(now);
+    } catch {
+        day = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(now);
+    }
+    return `<today>
+Today is ${day}. When the question is about when something happens ("this year", "next", "when is"), say whether this year's date has already passed, and if it has, give the next date when the passages hold it.
+</today>`;
+}
+
 function normalizePrompt(prompt: string): string {
     return prompt.trim().replace(/\s+/g, " ");
 }
@@ -637,5 +654,5 @@ const defaultAssembler = createPromptAssembler({
 });
 
 export const buildPromptArtifacts = defaultAssembler.buildPromptArtifacts;
-export { createPromptAssembler, buildPromptCacheKey, buildSystemPrompt, createAsyncLRUCache, normalizePrompt, withKnowledge };
+export { createPromptAssembler, buildPromptCacheKey, buildSystemPrompt, createAsyncLRUCache, normalizePrompt, todayNote, withKnowledge };
 export type { ChatMessage };

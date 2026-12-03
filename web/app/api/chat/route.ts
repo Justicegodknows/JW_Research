@@ -4,7 +4,7 @@ import {
   streamText,
   type CoreMessage,
 } from "ai";
-import { buildPromptArtifacts, withKnowledge, type ChatMessage } from "@/lib/prompt-assembly";
+import { buildPromptArtifacts, todayNote, withKnowledge, type ChatMessage } from "@/lib/prompt-assembly";
 import { accessCookieFrom, hasAccess } from "@/lib/access";
 import { budgetedTokens, documentsForQuestion, type AttachedDocument } from "@/lib/knowledge/cag";
 import { graphReady, queryGraphTool } from "@/lib/knowledge/kag";
@@ -181,6 +181,8 @@ export async function POST(req: Request) {
       clearTimeout(preStreamTimer);
     }
 
+    system = withKnowledge(system, todayNote());
+
     // Attached documents: whole when they fit (CAG), else the passages that
     // match the question (RAG); lib/knowledge/cag.ts.
     if (documents.length > 0) {
@@ -201,7 +203,11 @@ export async function POST(req: Request) {
       ? buildFallbackModel(provider, requireSetting("LLM_FALLBACK_MODEL"))
       : provider(requireSetting("LLM_MODEL"));
 
-    const coreMessages: CoreMessage[] = messages.map((m) => ({
+    // Tool-call steps of earlier answers come back as assistant messages
+    // with no text; they carry nothing for the model.
+    const coreMessages: CoreMessage[] = messages
+      .filter((m) => m.role !== "assistant" || (m.content || "").trim())
+      .map((m) => ({
       role: m.role,
       content: m.content,
     }));
