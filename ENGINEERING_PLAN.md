@@ -28,7 +28,7 @@ Last reviewed against the code: 2026-12-01.
 | M8 | Hardening (security, CI, tests, cleanup) | Partly done |
 | M9 | Move models to the Vlincta gateway | Done in production (2026-12-01) |
 | M10 | Single `production` environment | Partly done (Vercel on new names) |
-| M11 | Index the full crawl | Not started |
+| M11 | Index the full crawl | Done (2026-12-17); thin pages to weigh down |
 
 Suggested order: **M8 security items (8.1–8.3) → M9 dimension decision →
 M10 → M11 → M7 → rest of M8.** M11 is the step that makes the crawl useful;
@@ -520,7 +520,7 @@ cd web && vercel env pull --environment=production .env.local && npm run dev
 
 ## M11 — Index the full crawl
 
-**Status: not started.** ~1.18M crawled pages in `data/raw/`; 25 indexed.
+**Status: done 2026-12-17.** All 1,180,302 crawled pages indexed (1,029,571 points after text dedup) plus 61,101 book chunks; 11.4 passed (PROGRESS 2026-12-17).
 
 Depends on: 9.1 (model and dimension), M10 (Qdrant host and collection),
 4.1–4.4 (batching, hash state, payload indexes, one-shot mode), 8.1 (auth).
@@ -539,7 +539,8 @@ Remaining:
   DGX's `indexer/.env`, log `indexer/data/crawl_index.log` there, ~32–45 h. Run the pipeline over `data/raw/` in resumable batches (state file
   persisted), with progress logged to `logs/` and a PROGRESS entry per batch
   day.
-- 11.4 Spot-check retrieval quality (M5.3).
+- 11.4 Spot-check retrieval quality (M5.3). **Done 2026-12-17:** 20/20 questions retrieve crawled pages (183/200 top-10 hits). Many top hits are wol `sim` ("Similar Material") and `fn` ("Footnote") pages, thin text: 11.5.
+- 11.5 Down-weight or drop `/wol/sim/` and short `/wol/fn/` points in retrieval (payload filter or score penalty), then repeat 11.4.
 
 Acceptance criteria: state file covers every raw file; collection point count
 ≈ estimated chunk count; a sample of 20 questions retrieves crawled pages, not

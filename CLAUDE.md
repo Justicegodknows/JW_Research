@@ -128,7 +128,7 @@ The prose docs (`README.md`, `PLAN.md`, `ARCHITECTURE.md`, `AGENTS.md`, `TODO.md
 - No rate limiting on `/api/chat` and no Vercel KV usage; the route sends `Access-Control-Allow-Origin: *`.
 - `crawler/settings.py` is the polite profile (decision D7): robots.txt obeyed, 1 s delay per domain, AutoThrottle; the systemd timer runs daily. HTTP cache (`data/httpcache`) is on.
 - `--since` is accepted by the crawler but the spider ignores it.
-- Models: the target is Vlincta (`vlincta/auto` for chat, `openai/qwen3-embedding-8b` at 1,024 dims). The legacy fallbacks in code are still `NV-Embed-QA` and `qwen/qwen3.5-397b-a17b` on NVIDIA's hosted API; the DGX compose file still serves `BAAI/bge-large-en-v1.5` and Qwen2.5-14B.
+- Models: the target is Vlincta (chat pinned to `deepinfra/openai/gpt-oss-120b`, embeddings `deepinfra/Qwen/Qwen3-Embedding-8B` at 1,024 dims; Vlincta renamed both when it moved to Hetzner on 2026-12-16, and the old `openai/…` names are gone). The legacy fallbacks in code are still `NV-Embed-QA` and `qwen/qwen3.5-397b-a17b` on NVIDIA's hosted API; the DGX compose file still serves `BAAI/bge-large-en-v1.5` and Qwen2.5-14B.
 - Next.js is 16 (not 15); tests are Jest + Playwright (not Vitest).
 - `BOOK_INGESTION.md` and some docstrings use `/home/admin/Documents/JW_Research` paths from the DGX host.
 
