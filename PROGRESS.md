@@ -31,6 +31,20 @@ Rules:
 
 ## Entries
 
+### 2026-12-17 — Book passages listed as sources; citation numbers fixed (M5.1)
+
+- **Commit:** branch `book-sources`
+- **Built / changed:**
+  - Book passages are listed in the sources panel and citation cards: titled with the EPUB's own title ("Enjoy Life Forever!", "The Watchtower, July 2025"), publication "Downloaded publication", linked to jw.org's finder (`?wtlocale=E&pub=lff`, `&pub=w&issue=202507`), which opens the publication's page. `web/lib/book-titles.json` holds the 256 titles, read from each EPUB's `dc:title` (names only, no content).
+  - Bug fixed: the sources list held web pages only, renumbered from 1, while the model's `[n]` counted books too. An answer citing [4] and [5] with three sources listed was this; a citation could also point at the wrong page. Source `n` is now always context passage `[n]`.
+- **Files:** `web/lib/{book-sources.ts,book-titles.json,prompt-assembly.ts}`, `web/lib/__tests__/book-sources.test.ts`, `CLAUDE.md`, `ENGINEERING_PLAN.md`
+- **Verified:**
+  - `cd web && npx jest` → 111 passed, 4 skipped; `npx tsc --noEmit` → clean.
+  - `buildPromptArtifacts` run with `tsx` against production Qdrant and Vlincta (live ingest off): birthdays question → 6 sources, 3 of them books (Enjoy Life Forever!, The Watchtower April 2021, Education), every source number found as `[n] <title>` in the context; "jehovah" → 14 sources, all numbers match.
+  - `curl -L` of two finder links → 200 at jw.org's Enjoy Life Forever! page and the July 2025 Watchtower issue.
+  - The UI was not run locally (no production keys on disk); its source list and citation cards render any source with a title and URL, unchanged.
+- **Open:** a book link opens the whole publication, not the cited paragraph (book chunks store no position in the publication).
+
 ### 2026-12-17 — Installable app: home screen and desktop install (none)
 
 - **Commit:** branch `pwa`
