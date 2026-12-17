@@ -31,6 +31,20 @@ Rules:
 
 ## Entries
 
+### 2026-12-17 — Thin pages no longer crowd the sources (M11.5)
+
+- **Commit:** branch `vlincta-hetzner`
+- **Built / changed:**
+  - `hybridSearch` (main retrieval and `search_library`) drops thin crawled passages (`web/lib/knowledge/thin.ts`): wol "Similar Material" pages (`/wol/sim/`), Publications Index entries, footnotes (`/wol/fn/`) under 200 chars, and any other crawled passage under 80 chars except Bible verses. Books and live pages are never dropped; if every hit is thin, all are kept. `JW_THIN_FILTER=false` turns it off.
+  - `search_library` searches 40 candidates (was 20), since some are now dropped.
+  - Why: for "jehovah", 8 of the top 25 crawled hits were index entries ("Jehovah: w65 361-362; …") and 13 were footnotes ("Or “The Divine One, God, Jehovah.”"); for the birthdays question the top 6 were "Similar Material" title lists, above the Awake! 1981 article.
+- **Files:** `web/lib/knowledge/{thin,rag}.ts`, `web/lib/__tests__/thin.test.ts`, `web/.env.example`, `CLAUDE.md`, `ENGINEERING_PLAN.md`
+- **Verified:**
+  - `cd web && npx jest` → 101 passed, 4 skipped; `npx tsc --noEmit` → clean.
+  - Against production (Vlincta key, Qdrant through the tunnel), the 20 questions of 11.4 plus "jehovah", top 200 each, rules mirrored in Python: thin hits in the top 10, 81 of 210 → 0; at least 116 of 200 candidates kept per question. New first hits: "Birthday Celebrations—How Did They Get Started?" (Awake! 1981) for birthdays, "Psalm 103:6" for "jehovah".
+  - Not yet on theocracy.me: production gets it when this branch is merged.
+- **Open:** short teaser pages such as "Page Two" (Awake!, 241 chars) still rank high; not filtered.
+
 ### 2026-12-17 — Crawl fully indexed and checked; chat moved to Vlincta's Hetzner key and model names (M11, M5)
 
 - **Commit:** branch `vlincta-hetzner`

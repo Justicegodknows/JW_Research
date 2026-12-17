@@ -28,7 +28,7 @@ Last reviewed against the code: 2026-12-01.
 | M8 | Hardening (security, CI, tests, cleanup) | Partly done |
 | M9 | Move models to the Vlincta gateway | Done in production (2026-12-01) |
 | M10 | Single `production` environment | Partly done (Vercel on new names) |
-| M11 | Index the full crawl | Done (2026-12-17); thin pages to weigh down |
+| M11 | Index the full crawl | Done (2026-12-17) |
 
 Suggested order: **M8 security items (8.1–8.3) → M9 dimension decision →
 M10 → M11 → M7 → rest of M8.** M11 is the step that makes the crawl useful;
@@ -540,7 +540,7 @@ Remaining:
   persisted), with progress logged to `logs/` and a PROGRESS entry per batch
   day.
 - 11.4 Spot-check retrieval quality (M5.3). **Done 2026-12-17:** 20/20 questions retrieve crawled pages (183/200 top-10 hits). Many top hits are wol `sim` ("Similar Material") and `fn` ("Footnote") pages, thin text: 11.5.
-- 11.5 Down-weight or drop `/wol/sim/` and short `/wol/fn/` points in retrieval (payload filter or score penalty), then repeat 11.4.
+- 11.5 Down-weight or drop `/wol/sim/` and short `/wol/fn/` points in retrieval (payload filter or score penalty), then repeat 11.4. **Done 2026-12-17:** `web/lib/knowledge/thin.ts` drops them (and Publications Index entries, scraps under 80 chars) after the search; thin hits in the top 10 of 21 questions 81 → 0.
 
 Acceptance criteria: state file covers every raw file; collection point count
 ≈ estimated chunk count; a sample of 20 questions retrieves crawled pages, not
