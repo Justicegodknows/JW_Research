@@ -18,6 +18,7 @@ import { jsonSchema, tool, type CoreTool } from "ai";
 
 import { embedQuery } from "../embed";
 import { qdrantSearch, type Chunk } from "../qdrant";
+import { dropThin } from "./thin";
 
 export const RRF_K = 60;
 export const KEYWORD_POOL = 50;
@@ -79,7 +80,8 @@ export type HybridDeps = { qdrantSearch: typeof qdrantSearch };
 /**
  * The nearest `topK` chunks, fused with the keyword list when hybrid search
  * is on. A failed keyword half (e.g. no text index yet) leaves the vector
- * list as it was.
+ * list as it was. Thin passages (footnotes, "Similar Material", index
+ * entries: `./thin.ts`) are dropped from the result.
  */
 export async function hybridSearch(deps: HybridDeps, vector: number[], query: string, topK: number): Promise<Chunk[]> {
   const filter = hybridEnabled() ? keywordFilter(keywordTerms(query)) : undefined;
@@ -92,8 +94,8 @@ export async function hybridSearch(deps: HybridDeps, vector: number[], query: st
         })
       : Promise.resolve([] as Chunk[]),
   ]);
-  if (byKeyword.length === 0) return byVector;
-  return fuse(byVector, byKeyword);
+  if (byKeyword.length === 0) return dropThin(byVector);
+  return dropThin(fuse(byVector, byKeyword));
 }
 
 function snippet(text: string): string {
@@ -122,7 +124,8 @@ export async function searchLibrary(deps: SearchLibraryDeps, args: { query?: unk
   const limit = Math.min(10, Math.max(1, Math.trunc(Number(args.limit)) || 5));
   try {
     const vector = await deps.embedQuery(query);
-    const hits = await hybridSearch(deps, vector, query, Math.max(limit, 20));
+    // 40, not 20: thin passages are dropped after the search.
+    const hits = await hybridSearch(deps, vector, query, Math.max(limit, 40));
     // One passage per page, so a long article does not fill every slot.
     const seen = new Set<string>();
     const kept = hits.filter((c) => {
