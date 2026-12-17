@@ -31,6 +31,21 @@ Rules:
 
 ## Entries
 
+### 2026-12-17 — Installable app: home screen and desktop install (none)
+
+- **Commit:** branch `pwa`
+- **Built / changed:**
+  - Web app manifest (`app/manifest.ts`, `/manifest.webmanifest`): "JW Research", `start_url` "/", standalone, dark `--background` as theme and background colour, icons 192, 512 and maskable 512 drawn from the brand mark (`web/scripts/pwa-icons.mjs` → `web/public/icons/`). Layout metadata: apple-touch-icon (180), `apple-mobile-web-app-capable`, status bar "default", title, `theme-color` for light and dark, `viewport-fit=cover`.
+  - Service worker (`public/sw.js`, after vlincta-AI's), registered in production builds only: keeps the public `/offline` page and hashed `/_next/static/` files and icons; pages always come from the network and fall back to `/offline` only when there is none; `/api/*`, the sign-in page and app pages are never cached.
+  - Sign-in gate (D9): `proxy.ts` lets the manifest, `/sw.js`, `/offline` and icons through without the cookie (`PUBLIC_APP_PATHS` in `lib/pwa/app.ts`, plus the matcher); everything else is still gated.
+  - Safe-area padding (notch, home bar, landscape) on the shell, command bar, side bar, sources panel and drawer. "Install app" row in the side bar and drawer when Chrome/Edge fire `beforeinstallprompt`; a one-line "Share → Add to Home Screen" hint on iPhone/iPad Safari; neither when running installed.
+- **Files:** `web/app/{manifest.ts,layout.tsx,page.tsx,offline/page.tsx}`, `web/proxy.ts`, `web/lib/pwa/{app,install}.ts`, `web/components/pwa/*`, `web/components/portal/{sidebar,drawer,command-bar,sources-panel}.tsx`, `web/public/{sw.js,icons/*}`, `web/scripts/pwa-icons.mjs`, `web/lib/__tests__/pwa.test.ts`, `CLAUDE.md`
+- **Verified:**
+  - `cd web && npx jest` → 103 passed, 4 skipped (new `pwa.test.ts`: manifest fields, icon files and sizes, worker never caches `/api/`, iOS Safari detection, gate matcher and `proxy()` with a password set); `npx tsc --noEmit` → clean; `npm run build` → ok.
+  - Local production server (`next start`) with a test `JW_ACCESS_PASSWORD`, no cookie: `/manifest.webmanifest` 200 `application/manifest+json`, `/sw.js`, `/offline`, `/icons/icon-512.png` 200; `/` → 307 to `/login`; `/api/chat` → 401. Signed in in the built-in browser: worker active (`/sw.js?v=local`), shell cache holds only `/offline`, static cache only `/_next/static/` files, no console errors. A simulated `beforeinstallprompt` shows "Install app", which calls `prompt()` and then hides. At 375×812 the header, empty state, drawer (open, Escape closes) and offline page hold.
+  - Not verified: Chrome's own install prompt and Lighthouse installability (the built-in browser cannot install apps), the real offline fallback, and iOS Safari on a device.
+- **Open:** after merge, check on theocracy.me: Android Chrome "Install app", desktop Chrome/Edge install icon, iPhone "Add to Home Screen" (standalone, status bar, safe areas).
+
 ### 2026-12-17 — Thin pages no longer crowd the sources (M11.5)
 
 - **Commit:** branch `vlincta-hetzner`

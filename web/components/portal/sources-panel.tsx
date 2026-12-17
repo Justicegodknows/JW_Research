@@ -20,7 +20,7 @@ export function SourcesPanel({ sources }: { sources: Source[] }) {
 
   if (!open) {
     return (
-      <div className="hidden w-rail shrink-0 flex-col items-center gap-1 border-l border-border bg-sidebar py-2 lg:flex">
+      <div className="hidden w-rail shrink-0 flex-col items-center gap-1 border-l border-border bg-sidebar pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-[calc(0.5rem+env(safe-area-inset-top))] lg:flex">
         <button type="button" aria-label={sources.length ? `Show sources: ${sources.length}` : "Show sources"} title="Show sources" aria-expanded={false} aria-controls="sources" onClick={() => setOpen(true)} className={TOGGLE}>
           <BookOpen className="size-4" aria-hidden />
         </button>
@@ -29,7 +29,7 @@ export function SourcesPanel({ sources }: { sources: Source[] }) {
   }
 
   return (
-    <aside id="sources" aria-label="Sources" className="relative hidden w-sidebar shrink-0 flex-col border-l border-border bg-sidebar lg:flex">
+    <aside id="sources" aria-label="Sources" className="relative hidden w-sidebar shrink-0 flex-col border-l border-border bg-sidebar pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] lg:flex">
       <div className="flex h-header shrink-0 items-center justify-between gap-2 pl-4 pr-2">
         <h2 className={GROUP_LABEL}>Sources</h2>
         <button type="button" aria-label="Hide sources" title="Hide sources" aria-expanded aria-controls="sources" onClick={() => setOpen(false)} className={TOGGLE}>
