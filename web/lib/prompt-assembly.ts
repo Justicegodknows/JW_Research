@@ -6,6 +6,7 @@ import { mmrRerank } from "./mmr";
 import { liveFetchAndIngest } from "./liveIngest";
 import { hybridEnabled, hybridSearch } from "./knowledge/rag";
 import { minScore, needsWebSearch, searchJw } from "./knowledge/web";
+import { isBookPassage, labelBookPassage } from "./book-sources";
 
 type ChatMessage = {
     role: "user" | "assistant" | "system";
@@ -617,13 +618,20 @@ function createPromptAssembler(deps: PromptAssemblerDeps, cache = defaultCache) 
                     }
                 }
 
+                // Book passages get their publication's title and jw.org link,
+                // so they can be listed and cited like web pages (5.1).
+                ranked = ranked.map(labelBookPassage);
                 const { contextBlock, keptIndices } = buildContextEntries(ranked, contextBudgetChars);
                 ranked = keptIndices.map((i) => ranked[i]);
 
-                const sourcesRanked = ranked.filter(isWebSource);
-                const sourcesFallback = raw.filter(isWebSource).slice(0, 6);
-                const sources = (sourcesRanked.length > 0 ? sourcesRanked : sourcesFallback).map((c, i) => ({
-                    n: i + 1,
+                // Source n is context passage [n]: every kept passage is
+                // listed, books included, so the model's [n] citations and
+                // the list agree. (Listing web pages only, renumbered from 1,
+                // sent [4] to the wrong source or to none.)
+                const listable = (c: Candidate) => isWebSource(c) || (isBookPassage(c) && c.url.startsWith("https://"));
+                const numbered = ranked.length > 0 ? ranked.map((c, i) => ({ c, n: i + 1 })) : raw.map(labelBookPassage).slice(0, 6).map((c, i) => ({ c, n: i + 1 }));
+                const sources = numbered.filter(({ c }) => listable(c)).map(({ c, n }) => ({
+                    n,
                     title: c.title,
                     publication: c.publication,
                     url: c.url,

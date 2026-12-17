@@ -192,7 +192,10 @@ Remaining:
   file (≤ 4 MB) in the composer; its text (or the passages relevant to each
   question) goes with every question in that chat; not stored server-side.
 - 5.1 Book chunks feed the context but are not shown as sources; decide
-  whether to list them (title + file) in the sources panel.
+  whether to list them (title + file) in the sources panel. **Done 2026-12-17:**
+  listed with the EPUB's title and a jw.org finder link; source numbers now
+  equal context numbers (they were renumbered web-only, so `[n]` could point
+  at the wrong source).
 - 5.2 Citations show URL but not paragraph number although `paragraph_end` is
   in the payload; add it to the source label/link fragment.
 - 5.3 Retrieval quality check after M11 (once crawled pages dominate the
