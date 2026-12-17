@@ -3,6 +3,7 @@ import * as React from "react";
 import { MessageCirclePlus, X } from "lucide-react";
 
 import { ChatList } from "@/components/portal/chat-list";
+import { InstallRow } from "@/components/pwa/install-row";
 import { BrandMark } from "@/components/portal/ui/brand-mark";
 import { Wordmark } from "@/components/ui/wordmark";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,7 @@ export function Drawer({ open, onClose, onNewChat, activeChatId, onOpenChat, onD
   return (
     <>
       <div className={cn("fixed inset-0 z-40 bg-scrim md:hidden", ENTER.scrim)} aria-hidden onClick={onClose} />
-      <div id="portal-drawer" role="dialog" aria-modal="true" aria-label="Chats" className={cn("fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col bg-sidebar shadow-overlay md:hidden", ENTER.dialog)}>
+      <div id="portal-drawer" role="dialog" aria-modal="true" aria-label="Chats" className={cn("fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col bg-sidebar pl-[env(safe-area-inset-left)] pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-overlay md:hidden", ENTER.dialog)}>
         <div className="flex h-header shrink-0 items-center justify-between gap-2 px-3">
           <span className="flex items-center gap-2 px-1" aria-hidden>
             <BrandMark size={22} />
@@ -78,6 +79,9 @@ export function Drawer({ open, onClose, onNewChat, activeChatId, onOpenChat, onD
             }}
             onDeleted={onDeletedChat}
           />
+        </div>
+        <div className="shrink-0 px-2 pb-2 empty:hidden">
+          <InstallRow />
         </div>
       </div>
     </>

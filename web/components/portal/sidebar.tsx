@@ -3,6 +3,7 @@ import * as React from "react";
 import { MessageCirclePlus, PanelLeft } from "lucide-react";
 
 import { ChatList } from "@/components/portal/chat-list";
+import { InstallRow } from "@/components/pwa/install-row";
 import { BrandMark } from "@/components/portal/ui/brand-mark";
 import { Wordmark } from "@/components/ui/wordmark";
 import { cn } from "@/lib/utils";
@@ -22,7 +23,7 @@ export function Sidebar({ onNewChat, activeChatId, onOpenChat, onDeletedChat }: 
 
   if (collapsed) {
     return (
-      <nav aria-label="Side bar" className="hidden w-rail shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar py-2 md:flex">
+      <nav aria-label="Side bar" className="hidden w-rail shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-[calc(0.5rem+env(safe-area-inset-top))] md:flex">
         <button type="button" aria-label="Expand the side bar" title="Expand the side bar" aria-expanded={false} onClick={() => setCollapsed(false)} className={TOGGLE}>
           <PanelLeft className="size-4" aria-hidden />
         </button>
@@ -34,7 +35,7 @@ export function Sidebar({ onNewChat, activeChatId, onOpenChat, onDeletedChat }: 
   }
 
   return (
-    <aside id="sidebar" aria-label="Side bar" className="relative hidden w-sidebar shrink-0 flex-col border-r border-border bg-sidebar md:flex">
+    <aside id="sidebar" aria-label="Side bar" className="relative hidden w-sidebar shrink-0 flex-col border-r border-border bg-sidebar pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] md:flex">
       <div className="flex h-header shrink-0 items-center justify-between gap-2 pl-3 pr-2">
         <button type="button" onClick={onNewChat} aria-label="JW Research, new chat" className={cn("flex items-center gap-2 rounded-lg px-1 py-1", FOCUS_RING)}>
           <BrandMark size={22} />
@@ -57,6 +58,9 @@ export function Sidebar({ onNewChat, activeChatId, onOpenChat, onDeletedChat }: 
         </nav>
         <div className="mx-2 my-2 h-px bg-border" aria-hidden />
         <ChatList activeId={activeChatId} onOpen={onOpenChat} onDeleted={onDeletedChat} />
+      </div>
+      <div className="shrink-0 px-2 pb-2 empty:hidden">
+        <InstallRow />
       </div>
     </aside>
   );

@@ -16,7 +16,7 @@ import { FOCUS_RING, ICON_BUTTON } from "@/lib/ui/tokens";
  */
 export function CommandBar({ title, meta, onNewChat, onOpenMenu, menuOpen, menuButtonRef }: { title: string; meta?: string | null; onNewChat: () => void; onOpenMenu: () => void; menuOpen: boolean; menuButtonRef: React.RefObject<HTMLButtonElement> }) {
   return (
-    <header className="flex h-header shrink-0 items-center justify-between gap-3 border-b border-border bg-background pl-2 pr-3 md:pl-6 md:pr-6">
+    <header className="box-content flex h-header shrink-0 items-center justify-between gap-3 border-b border-border bg-background pl-2 pr-3 pt-[env(safe-area-inset-top)] md:pl-6 md:pr-6">
       <div className="flex min-w-0 items-center gap-3">
         <span className="flex items-center md:hidden">
           <button ref={menuButtonRef} type="button" aria-label="Open chats" aria-controls="portal-drawer" aria-expanded={menuOpen} onClick={onOpenMenu} className={cn(ICON_BUTTON, "inline-flex items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", FOCUS_RING)}>

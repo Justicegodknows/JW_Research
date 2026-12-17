@@ -311,7 +311,7 @@ export default function ChatPage() {
   );
 
   return (
-    <div className="flex h-dvh w-full overflow-clip bg-background text-foreground">
+    <div className="flex h-dvh w-full overflow-clip bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-foreground">
       <Sidebar onNewChat={newChat} activeChatId={activeChatId} onOpenChat={openChat} onDeletedChat={onDeletedChat} />
       <Drawer open={drawerOpen} onClose={closeDrawer} onNewChat={newChat} activeChatId={activeChatId} onOpenChat={openChat} onDeletedChat={onDeletedChat} returnFocusRef={menuButtonRef} />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -319,7 +319,7 @@ export default function ChatPage() {
         <main id="main" className="relative flex min-h-0 flex-1">
           <div className="flex min-w-0 flex-1 flex-col">
             {turns.length === 0 ? (
-              <div className={cn(CONTENT_COL, "flex flex-1 flex-col justify-center gap-6 overflow-y-auto py-8")}>
+              <div className={cn(CONTENT_COL, "flex flex-1 flex-col justify-center gap-6 overflow-y-auto pb-[calc(2rem+env(safe-area-inset-bottom))] pt-8")}>
                 <div className="flex justify-center" aria-hidden>
                   <BrandMark size={72} />
                 </div>
