@@ -46,6 +46,46 @@ Rules:
   - Not verified: Chrome's own install prompt and Lighthouse installability (the built-in browser cannot install apps), the real offline fallback, and iOS Safari on a device.
 - **Open:** after merge, check on theocracy.me: Android Chrome "Install app", desktop Chrome/Edge install icon, iPhone "Add to Home Screen" (standalone, status bar, safe areas).
 
+### 2026-12-17 — Thin pages no longer crowd the sources (M11.5)
+
+- **Commit:** branch `vlincta-hetzner`
+- **Built / changed:**
+  - `hybridSearch` (main retrieval and `search_library`) drops thin crawled passages (`web/lib/knowledge/thin.ts`): wol "Similar Material" pages (`/wol/sim/`), Publications Index entries, footnotes (`/wol/fn/`) under 200 chars, and any other crawled passage under 80 chars except Bible verses. Books and live pages are never dropped; if every hit is thin, all are kept. `JW_THIN_FILTER=false` turns it off.
+  - `search_library` searches 40 candidates (was 20), since some are now dropped.
+  - Why: for "jehovah", 8 of the top 25 crawled hits were index entries ("Jehovah: w65 361-362; …") and 13 were footnotes ("Or “The Divine One, God, Jehovah.”"); for the birthdays question the top 6 were "Similar Material" title lists, above the Awake! 1981 article.
+- **Files:** `web/lib/knowledge/{thin,rag}.ts`, `web/lib/__tests__/thin.test.ts`, `web/.env.example`, `CLAUDE.md`, `ENGINEERING_PLAN.md`
+- **Verified:**
+  - `cd web && npx jest` → 101 passed, 4 skipped; `npx tsc --noEmit` → clean.
+  - Against production (Vlincta key, Qdrant through the tunnel), the 20 questions of 11.4 plus "jehovah", top 200 each, rules mirrored in Python: thin hits in the top 10, 81 of 210 → 0; at least 116 of 200 candidates kept per question. New first hits: "Birthday Celebrations—How Did They Get Started?" (Awake! 1981) for birthdays, "Psalm 103:6" for "jehovah".
+  - Not yet on theocracy.me: production gets it when this branch is merged.
+- **Open:** short teaser pages such as "Page Two" (Awake!, 241 chars) still rank high; not filtered.
+
+### 2026-12-17 — Crawl fully indexed and checked; chat moved to Vlincta's Hetzner key and model names (M11, M5)
+
+- **Commit:** branch `vlincta-hetzner`
+- **Built / changed:**
+  - M11.3 is done: the DGX run finished by 2026-12-03 18:47. `indexer/data/indexer_state_v2.log` lists 1,180,302 files, every file in `data/raw/` (`comm` of the two lists: 0 missing). `jw_research_v2` holds 1,090,672 points: 1,029,571 crawled-page points (no `source`, all with `publication` set), the rest the 61,101 book chunks; no `live` points. A process started 2026-12-03 19:06 (pid 374212) still polls for new files. The crawler timer there runs every 5 min (`*:0/5`), not the repo's `daily`; each run fetches a handful of pages that already have state entries, so the indexer never re-embeds them (4.2).
+  - Vlincta moved `api.vlincta.com` to Hetzner on 2026-12-16 (vlincta-AI D-857, D-861) with its data as of 30 November. JW Research's `vlk_` key (made 2026-12-01) is not in it: embeddings and chat get 401 "no valid credentials". The DGX `.env` key and the Mac Keychain `vlincta-api-key` both fail. Chat on theocracy.me fails.
+  - Vlincta's model ids changed (D-860, D-863): the embedding model the index was built with is `deepinfra/Qwen/Qwen3-Embedding-8B` (accepts `dimensions: 1024`); chat is Hetzner's `openai/zai-org/GLM-5.3(-Flash)` and DeepInfra's `deepinfra/openai/gpt-oss-120b` and others.
+  - `friendlyChatError` showed Vlincta's 401 ("Sign in again …") as "Your sign-in has expired". Now only the app's own 401 says that; a refused upstream key says the key needs renewing.
+- **Files:** `web/lib/chat-errors.ts`, `web/lib/__tests__/chat-errors.test.ts`, `{web,indexer,infra}/.env.example`, `CLAUDE.md`, `PROGRESS.md`
+- **Verified:**
+  - On the DGX: state log 1,180,302 lines = raw file count; Qdrant point count unchanged over 40 s; counts by filter as above.
+  - `curl https://api.vlincta.com/healthz` → 200 from 2.31.225.154; `/openai/v1/embeddings` with either old key → 401.
+  - `cd web && npx jest` → 97 passed, 4 skipped; `npx tsc --noEmit` → clean.
+  - 11.4 (20-question retrieval check) not run: no working key.
+  - The owner made a new key on Hetzner's Vlincta (gateway + MCP), saved in the Keychain as `vlincta-api-key`, account `jw-research` (the old item, account `justice`, still holds the dead key, and `security find-generic-password -s vlincta-api-key` without `-a` returns it first). `/openai/v1/models` with it → 200; the old `openai/qwen3-embedding-8b` and `openai/gpt-oss-120b` are not listed.
+  - `deepinfra/Qwen/Qwen3-Embedding-8B` at 1,024 reproduces stored vectors: cosine 0.997–0.998 on 3 crawled and 3 book points. No re-index needed.
+  - Example env files and `CLAUDE.md` name the new model ids.
+  - Production: the owner set `LLM_API_KEY` and `EMBED_API_KEY` (`vercel env update`); `EMBED_MODEL=deepinfra/Qwen/Qwen3-Embedding-8B` and `LLM_MODEL=deepinfra/openai/gpt-oss-120b` set in place; production redeployed (`jw-research-1uswr4606`, aliased to theocracy.me). The `vercel env rm` route now needs `--confirm-name`; `env update` needs no removal.
+  - DGX: the owner put the key and model in `indexer/.env` (backup `.env.bak-20261217`); embedding check → 200; polling indexer restarted (pid 1458313).
+  - theocracy.me, signed in, "jehovah": an answer with 24 sources and working `[n]` citations to crawled wol pages (~30 s).
+  - M11.4 passed: 20 questions, Vlincta key, Qdrant through the tunnel → 20/20 retrieve crawled pages, 183/200 top-10 hits are crawled pages. Many top hits are wol "Similar Material" (`/wol/sim/`) and "Footnote" (`/wol/fn/`) pages: plan item 11.5. `ENGINEERING_PLAN.md` M11 marked done.
+- **Open:**
+  - 11.5: thin pages crowd the sources: footnotes, "Similar Material" lists and Publications Index entries ("El Salvador", "Potter", "Luck", "Donations" for "jehovah").
+  - DGX crawler timer: reinstall the repo's daily timer (7.2).
+  - Qdrant through `qdrant.theocracy.me` answers 403 to Python's default user agent (Cloudflare); `curl` and the web app are fine.
+
 ### 2026-12-03 — Stronger date note; stale tabs explain the old replies (M5)
 
 - **Commit:** branch `date-note`
